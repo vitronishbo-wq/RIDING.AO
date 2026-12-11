@@ -82,8 +82,6 @@ const AppContent: React.FC = () => {
     navigateSpaRoute,
     lastMatchingLatencyMs,
     lockAndReturnToPublic,
-    terminateEscalationSession,
-    setActiveTab,
     triggerDialpadOpen,
     setTriggerDialpadOpen
   } = useSystem();
@@ -105,9 +103,7 @@ const AppContent: React.FC = () => {
   const crumb = MODULE_BREADCRUMBS[activeTab] || MODULE_BREADCRUMBS.shell;
 
   const handleExitMaster = () => {
-    terminateEscalationSession('Encerramento via Topbar VS Code');
     lockAndReturnToPublic();
-    setActiveTab('simulator');
   };
 
   return (
@@ -117,7 +113,7 @@ const AppContent: React.FC = () => {
         <main className="flex-1 flex flex-col justify-center items-center">
           <SpaNotFoundFallback
             attemptedPath={currentPath}
-            onNavigateHome={() => navigateSpaRoute('/passenger')}
+            onNavigateHome={() => navigateSpaRoute('/')}
           />
         </main>
       ) : (
@@ -167,7 +163,7 @@ const AppContent: React.FC = () => {
                       <span className="text-emerald-400 font-semibold truncate">{crumb.file}</span>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 shrink-0">
                       <span className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-neutral-400">
                         <Zap className="w-3 h-3 text-[#FFC107]" />
                         <span>SLA: <strong className="text-emerald-400">{lastMatchingLatencyMs}ms</strong></span>
@@ -175,11 +171,11 @@ const AppContent: React.FC = () => {
 
                       <button
                         onClick={handleExitMaster}
-                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-700 border border-red-800/80 text-red-200 text-[11px] font-semibold transition-colors"
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-700 border border-red-800/80 text-red-100 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
                         title="Encerrar sessão administrativa e retornar ao Portal Público"
                       >
-                        <LogOut className="w-3 h-3" />
-                        <span className="hidden sm:inline">Sair p/ Público</span>
+                        <LogOut className="w-3 h-3 shrink-0" />
+                        <span>Voltar ao Passageiro</span>
                       </button>
                     </div>
                   </header>

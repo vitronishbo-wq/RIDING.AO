@@ -311,9 +311,7 @@ export const VsCodeMasterSidebar: React.FC<{
   ];
 
   const handleExitAdmin = () => {
-    terminateEscalationSession('Encerramento via VS Code Sidebar');
     lockAndReturnToPublic();
-    setActiveTab('simulator');
   };
 
   // Filter modules based on search
@@ -534,14 +532,23 @@ export const VsCodeMasterSidebar: React.FC<{
           </div>
 
           {/* Session Footer in VS Code Tree */}
-          <div className="p-2 border-t border-[#2B2B2B] bg-[#181818] flex items-center justify-between text-[10px] text-neutral-400">
-            <div className="flex items-center gap-1.5 truncate">
-              <UserCheck className="w-3.5 h-3.5 text-[#FFC107] flex-shrink-0" />
-              <span className="truncate font-mono">{currentIdentity.name}</span>
+          <div className="p-2 border-t border-[#2B2B2B] bg-[#181818] space-y-2 text-[10px] text-neutral-400">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 truncate">
+                <UserCheck className="w-3.5 h-3.5 text-[#FFC107] flex-shrink-0" />
+                <span className="truncate font-mono">{currentIdentity.name}</span>
+              </div>
+              <span className="font-mono text-emerald-400 text-[9px] uppercase px-1 py-0.2 rounded bg-emerald-950 border border-emerald-800 shrink-0">
+                {currentIdentity.type}
+              </span>
             </div>
-            <span className="font-mono text-emerald-400 text-[9px] uppercase px-1 py-0.2 rounded bg-emerald-950 border border-emerald-800">
-              {currentIdentity.type}
-            </span>
+            <button
+              onClick={handleExitAdmin}
+              className="w-full py-1.5 px-2.5 rounded bg-red-950/60 hover:bg-red-700 border border-red-800/70 text-red-100 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <LogOut className="w-3 h-3 shrink-0" />
+              <span>Voltar ao Passageiro (Público)</span>
+            </button>
           </div>
         </div>
       )}

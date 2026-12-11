@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   ActiveTrip,
   ALL_SYSTEM_PERMISSIONS,
@@ -212,17 +212,20 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [activeTab, setActiveTabState] = useState<SystemContextType['activeTab']>(initialRoute.activeTab);
   const [shellMode, setShellModeState] = useState<ShellViewMode>(initialRoute.shellMode);
+  const shellModeRef = useRef<ShellViewMode>(initialRoute.shellMode);
+  shellModeRef.current = shellMode;
   const [currentPath, setCurrentPath] = useState<string>(initialRoute.rawPath || '/');
   const [isSpaRouteFound, setIsSpaRouteFound] = useState<boolean>(initialRoute.isKnownRoute);
 
   const setActiveTab = (tab: SystemContextType['activeTab']) => {
     setActiveTabState(tab);
-    if (shellMode === 'master_ecosystem') {
+    if (shellModeRef.current === 'master_ecosystem') {
       navigateToSpa('master_ecosystem', { tab });
     }
   };
 
   const setShellMode = (mode: ShellViewMode) => {
+    shellModeRef.current = mode;
     setShellModeState(mode);
     navigateToSpa(mode, { tab: activeTab });
   };
@@ -1480,16 +1483,23 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const lockAndReturnToPublic = () => {
+    shellModeRef.current = 'public_passenger';
     setSecondaryState('LOCKED');
     setPrimaryState('PUBLIC');
     setUserRole('PASSENGER');
     setMasterUnlocked(false);
+    setTriggerDialpadOpen(false);
+    setMasterAuthModalOpen(false);
+    setDriverAuthModalOpen(false);
+    setShamirBreakglassOpen(false);
     terminateEscalationSession('Bloqueio e retorno ao Portal Público');
     const passengerIdentity = PRESET_IDENTITIES[1]; // Domingos Neto (Passenger)
     setCurrentIdentity(passengerIdentity);
     setActivePermissions(passengerIdentity.defaultPermissions);
-    setShellMode('public_passenger');
-    
+    setActiveTabState('shell');
+    setShellModeState('public_passenger');
+    navigateToSpa('/');
+
     emitAnalyticsEvent('app_opened', {
       action: 'locked_returned_to_public_mode',
       target: 'public_passenger'
