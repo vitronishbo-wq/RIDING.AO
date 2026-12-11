@@ -5,6 +5,7 @@
 
 import React, { useState } from 'react';
 import { useSystem } from '../../context/SystemContext';
+import { registerDriverAccountBySuperAdmin } from '../../services/authService';
 import { 
   Users, 
   Car, 
@@ -18,7 +19,9 @@ import {
   ExternalLink,
   Award,
   AlertTriangle,
-  FileText
+  FileText,
+  UserPlus,
+  Mail
 } from 'lucide-react';
 
 interface DriverApplication {
@@ -40,9 +43,19 @@ interface DriverApplication {
 
 export const DriverFleetManagement: React.FC = () => {
   const { drivers } = useSystem();
-  const [selectedTab, setSelectedTab] = useState<'POOL' | 'ONBOARDING' | 'INSPECTIONS'>('POOL');
+  const [selectedTab, setSelectedTab] = useState<'POOL' | 'ONBOARDING' | 'INSPECTIONS' | 'REGISTER_AUTH'>('POOL');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Firebase Auth Driver Registration Form State
+  const [drvName, setDrvName] = useState('');
+  const [drvEmail, setDrvEmail] = useState('');
+  const [drvPassword, setDrvPassword] = useState('');
+  const [drvPhone, setDrvPhone] = useState('');
+  const [drvVehicleModel, setDrvVehicleModel] = useState('');
+  const [drvVehiclePlate, setDrvVehiclePlate] = useState('');
+  const [isRegisteringDriver, setIsRegisteringDriver] = useState(false);
 
   const [applications, setApplications] = useState<DriverApplication[]>([
     {
@@ -107,6 +120,39 @@ export const DriverFleetManagement: React.FC = () => {
     setTimeout(() => setActionMessage(null), 4000);
   };
 
+  const handleRegisterFirebaseDriver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isRegisteringDriver) return;
+    setActionError(null);
+    setActionMessage(null);
+    setIsRegisteringDriver(true);
+
+    try {
+      const res = await registerDriverAccountBySuperAdmin({
+        name: drvName,
+        email: drvEmail,
+        password: drvPassword,
+        phone: drvPhone,
+        vehicleModel: drvVehicleModel,
+        vehiclePlate: drvVehiclePlate
+      });
+
+      setActionMessage(
+        `Motorista ${drvName.trim()} cadastrado (UID: ${res.uid}). Link de verificação enviado para ${res.email}.`
+      );
+      setDrvName('');
+      setDrvEmail('');
+      setDrvPassword('');
+      setDrvPhone('');
+      setDrvVehicleModel('');
+      setDrvVehiclePlate('');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Erro ao registar motorista no Firebase Auth.');
+    } finally {
+      setIsRegisteringDriver(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Header */}
@@ -148,8 +194,15 @@ export const DriverFleetManagement: React.FC = () => {
         </div>
       )}
 
+      {actionError && (
+        <div className="bg-red-950/80 border border-red-500/80 rounded-xl p-3.5 text-red-200 text-xs flex items-center gap-2.5 animate-in fade-in">
+          <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-neutral-800 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800 pb-3">
         <button
           onClick={() => setSelectedTab('POOL')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
@@ -157,6 +210,15 @@ export const DriverFleetManagement: React.FC = () => {
           }`}
         >
           Pool Ativo ({drivers.length} Motoristas)
+        </button>
+        <button
+          onClick={() => setSelectedTab('REGISTER_AUTH')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            selectedTab === 'REGISTER_AUTH' ? 'bg-[#005A2B] text-white shadow' : 'bg-neutral-900 text-neutral-400 hover:text-white'
+          }`}
+        >
+          <UserPlus className="w-3.5 h-3.5 text-[#FFC107]" />
+          <span>Cadastrar Motorista (Auth)</span>
         </button>
         <button
           onClick={() => setSelectedTab('ONBOARDING')}
@@ -176,6 +238,112 @@ export const DriverFleetManagement: React.FC = () => {
           Inspeções Veiculares & Segurança
         </button>
       </div>
+
+      {/* Firebase Auth Isolated Driver Registration View */}
+      {selectedTab === 'REGISTER_AUTH' && (
+        <form
+          onSubmit={(e) => void handleRegisterFirebaseDriver(e)}
+          className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4"
+        >
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <Mail className="w-4 h-4 text-[#FFC107]" />
+              <span>Criar Conta Isolada de Motorista (Firebase Auth + Verificação de E-mail)</span>
+            </h3>
+            <p className="text-xs text-neutral-400">
+              Cria a conta no Firebase Auth sem terminar a sua sessão de Super Admin, envia automaticamente o link de verificação por e-mail e isola carteira e corridas no Firestore.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">Nome Completo</label>
+              <input
+                type="text"
+                required
+                value={drvName}
+                onChange={(e) => setDrvName(e.target.value)}
+                placeholder="Ex: Manuel Sebastião"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">E-mail do Motorista</label>
+              <input
+                type="email"
+                required
+                value={drvEmail}
+                onChange={(e) => setDrvEmail(e.target.value)}
+                placeholder="motorista@exemplo.com"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">Senha Inicial (mín. 6 caracteres)</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={drvPassword}
+                onChange={(e) => setDrvPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">Telefone (+244)</label>
+              <input
+                type="tel"
+                required
+                value={drvPhone}
+                onChange={(e) => setDrvPhone(e.target.value)}
+                placeholder="+244 923 000 000"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">Modelo da Viatura</label>
+              <input
+                type="text"
+                required
+                value={drvVehicleModel}
+                onChange={(e) => setDrvVehicleModel(e.target.value)}
+                placeholder="Ex: Hyundai i10 Grand"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-neutral-300 font-medium block">Matrícula</label>
+              <input
+                type="text"
+                required
+                value={drvVehiclePlate}
+                onChange={(e) => setDrvVehiclePlate(e.target.value)}
+                placeholder="Ex: LD-42-89-HZ"
+                className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-white uppercase font-mono focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isRegisteringDriver}
+            className="px-5 py-2.5 rounded-xl bg-[#005A2B] hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 transition-colors"
+          >
+            {isRegisteringDriver ? (
+              <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <UserPlus className="w-4 h-4 text-[#FFC107]" />
+            )}
+            <span>Criar Conta &amp; Enviar Link de Verificação</span>
+          </button>
+        </form>
+      )}
 
       {/* Onboarding / Queue View */}
       {selectedTab === 'ONBOARDING' && (

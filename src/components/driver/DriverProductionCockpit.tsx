@@ -17,12 +17,14 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  LogOut,
   MapPin,
   Navigation,
   Phone,
   Power,
   Volume2,
   VolumeX,
+  Wallet,
   WifiOff,
   X
 } from 'lucide-react';
@@ -36,6 +38,9 @@ interface CompletedCashReceipt {
 export const DriverProductionCockpit: React.FC = () => {
   const {
     drivers,
+    authenticatedDriverProfile,
+    authenticatedDriverRides,
+    resolvedAuthRole,
     activeTrip,
     driverInviteActive,
     driverInviteCountdown,
@@ -45,14 +50,27 @@ export const DriverProductionCockpit: React.FC = () => {
     submitDriverTripStopDeclaration,
     toggleDriverOnline,
     isGpsSignalLost,
-    lockAndReturnToPublic,
+    returnToPublicView,
+    logoutAccount,
     cancelTrip
   } = useSystem();
 
-  const currentDriver = drivers[0];
+  const currentDriver =
+    resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile
+      ? {
+          id: authenticatedDriverProfile.uid,
+          name: authenticatedDriverProfile.name,
+          status: authenticatedDriverProfile.status,
+          walletBalanceAOA: authenticatedDriverProfile.walletBalanceAOA,
+          lat: authenticatedDriverProfile.lat,
+          lng: authenticatedDriverProfile.lng
+        }
+      : drivers[0];
+
   const isOnline = currentDriver.status !== 'offline';
 
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [walletDrawerOpen, setWalletDrawerOpen] = useState<boolean>(false);
   const [isNetworkOnline, setIsNetworkOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -434,12 +452,12 @@ export const DriverProductionCockpit: React.FC = () => {
         aria-label="Mapa de condução em Luanda"
       />
 
-      {/* 2. TOP MINIMAL OVERLAY BAR (Back to Passenger + Big Earnings + Voice Toggle) */}
+      {/* 2. TOP MINIMAL OVERLAY BAR (Back to Passenger + Isolated Driver Wallet + Voice + Logout) */}
       <div className="relative z-20 px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-gradient-to-b from-[#070B11]/90 via-[#070B11]/60 to-transparent">
         {/* Return to Commercial Public Passenger Screen */}
         <button
           type="button"
-          onClick={lockAndReturnToPublic}
+          onClick={returnToPublicView}
           className="min-h-[44px] px-3 rounded-xl bg-[#0D131D]/90 hover:bg-[#172130] border border-white/15 text-neutral-100 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-colors whitespace-nowrap shrink-0"
           aria-label="Voltar ao painel público do passageiro"
         >
@@ -447,14 +465,20 @@ export const DriverProductionCockpit: React.FC = () => {
           <span>Passageiro</span>
         </button>
 
-        {/* Discreet High-Contrast Earnings Readout */}
-        <div className="min-h-[44px] px-3.5 rounded-xl bg-[#0D131D]/90 border border-white/15 backdrop-blur-md flex items-center justify-center">
+        {/* Discreet Isolated Wallet & Own Trips Trigger */}
+        <button
+          type="button"
+          onClick={() => setWalletDrawerOpen((prev) => !prev)}
+          className="min-h-[44px] px-3.5 rounded-xl bg-[#0D131D]/90 hover:bg-[#172130] border border-white/15 backdrop-blur-md flex items-center justify-center gap-2 transition-colors"
+          aria-label="Ver minha carteira e corridas"
+        >
+          <Wallet className="w-4 h-4 text-[#FFC107] shrink-0" />
           <span className="font-mono tabular-nums font-extrabold text-base sm:text-lg text-white tracking-tight whitespace-nowrap">
             {formatAOA(currentDriver.walletBalanceAOA)}
           </span>
-        </div>
+        </button>
 
-        {/* Voice Guidance + Discreet Offline Alert */}
+        {/* Voice Guidance + Discreet Offline Alert + Logout */}
         <div className="flex items-center gap-1.5 shrink-0">
           {(!isNetworkOnline || isGpsSignalLost) && (
             <div
@@ -483,8 +507,84 @@ export const DriverProductionCockpit: React.FC = () => {
           >
             {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </button>
+
+          <button
+            type="button"
+            onClick={() => void logoutAccount()}
+            aria-label="Terminar sessão do motorista"
+            title="Terminar sessão"
+            className="w-11 h-11 rounded-xl bg-[#0D131D]/90 hover:bg-red-950/80 border border-white/15 hover:border-red-500/50 text-neutral-300 hover:text-red-200 backdrop-blur-md flex items-center justify-center transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </div>
+
+      {/* Isolated Driver Wallet & Own Trips Drawer */}
+      {walletDrawerOpen && (
+        <div className="relative z-30 mx-3 mt-1 bg-[#0D131D]/95 border border-white/15 rounded-2xl p-4 shadow-2xl backdrop-blur-md space-y-3 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-white truncate">{currentDriver.name}</div>
+              <div className="text-[11px] text-neutral-400 truncate">
+                {authenticatedDriverProfile
+                  ? `${authenticatedDriverProfile.vehicleModel} · ${authenticatedDriverProfile.vehiclePlate}`
+                  : 'Conta Isolada de Motorista'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setWalletDrawerOpen(false)}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10"
+              aria-label="Fechar resumo da carteira"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-[#070B11] border border-white/10 p-2.5">
+              <span className="text-[11px] text-neutral-400 block">Minha Carteira</span>
+              <strong className="font-mono text-base text-[#FFC107]">
+                {formatAOA(currentDriver.walletBalanceAOA)}
+              </strong>
+            </div>
+            <div className="rounded-xl bg-[#070B11] border border-white/10 p-2.5">
+              <span className="text-[11px] text-neutral-400 block">Minhas Corridas</span>
+              <strong className="font-mono text-base text-emerald-400">
+                {authenticatedDriverRides.length > 0
+                  ? authenticatedDriverRides.length
+                  : authenticatedDriverProfile?.completedTrips ?? 0}
+              </strong>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+            {authenticatedDriverRides.length === 0 ? (
+              <p className="text-xs text-neutral-400 text-center py-2">
+                Ainda sem corridas registadas nesta conta.
+              </p>
+            ) : (
+              authenticatedDriverRides.map((ride) => (
+                <div
+                  key={ride.id}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#070B11] border border-white/10 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-white truncate">
+                      {ride.originName} → {ride.destinationName}
+                    </div>
+                    <div className="text-[11px] text-neutral-400">{ride.status}</div>
+                  </div>
+                  <span className="font-mono font-bold text-emerald-400 shrink-0">
+                    {formatAOA(ride.driverShareAOA)}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Center Map Breathing Space */}
       <div className="flex-1 pointer-events-none" />

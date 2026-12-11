@@ -7,14 +7,14 @@
  * - Non-blocking connection verification against Firestore
  */
 
-import { initializeApp, getApps, getApp } from 'firebase/app';
+import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
-import { initializeFirestore, getFirestore, Firestore } from 'firebase/firestore';
+import { initializeFirestore, getFirestore, Firestore, doc, getDocFromServer } from 'firebase/firestore';
 import defaultFirebaseConfig from '../../firebase-applet-config.json';
 import { clientEnv } from '../config/clientEnv';
 
 // Construct config with priority to essential Vite environment variables, falling back to applet config
-const resolvedFirebaseConfig = {
+export const resolvedFirebaseConfig = {
   apiKey: clientEnv.VITE_FIREBASE_API_KEY || defaultFirebaseConfig.apiKey,
   authDomain: clientEnv.VITE_FIREBASE_AUTH_DOMAIN || defaultFirebaseConfig.authDomain,
   projectId: clientEnv.VITE_FIREBASE_PROJECT_ID || defaultFirebaseConfig.projectId,
@@ -24,10 +24,18 @@ const resolvedFirebaseConfig = {
 };
 
 // Initialize Firebase App
-const app = getApps().length > 0 ? getApp() : initializeApp(resolvedFirebaseConfig);
+const app: FirebaseApp = getApps().find((a) => a.name === '[DEFAULT]') || getApps()[0] || initializeApp(resolvedFirebaseConfig);
+
+// Secondary isolated Firebase App used strictly by Super Admin when registering new Driver Auth accounts
+// without signing out the active Super Admin session.
+export function getSecondaryRegistrarApp(): FirebaseApp {
+  const existing = getApps().find((a) => a.name === 'DriverRegistrar');
+  return existing || initializeApp(resolvedFirebaseConfig, 'DriverRegistrar');
+}
 
 // Database ID provisioned for this applet / default Firestore
-export const FIRESTORE_DATABASE_ID = (defaultFirebaseConfig as Record<string, unknown>).firestoreDatabaseId as string || '(default)';
+export const FIRESTORE_DATABASE_ID =
+  (defaultFirebaseConfig as Record<string, unknown>).firestoreDatabaseId as string || '(default)';
 
 // Initialize Firestore (with resilient long-polling auto-detection)
 function createFirestoreInstance(): Firestore {
@@ -110,5 +118,14 @@ export async function testFirestoreConnection(): Promise<boolean> {
     console.warn('[RIDING.ao Firebase] Navigator is currently offline.');
     return false;
   }
-  return true;
+  try {
+    await getDocFromServer(doc(db, 'system_status', 'connection'));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('[RIDING.ao Firebase] Please check your Firebase configuration (client offline).');
+      return false;
+    }
+    return true;
+  }
 }

@@ -15,7 +15,7 @@ import { DriverSinglePhoneView } from './components/driver/DriverSinglePhoneView
 import { SpaNotFoundFallback } from './components/common/SpaNotFoundFallback';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { MasterTab } from './utils/spaRouter';
-import { ShieldCheck, Zap, LogOut, PanelLeft, Lock, GitBranch } from 'lucide-react';
+import { ShieldCheck, Zap, LogOut, PanelLeft, Lock, GitBranch, ArrowLeft } from 'lucide-react';
 
 // Lightweight fallback for fast loading on slow connections
 const ViewFallbackLoader: React.FC<{ label?: string }> = ({ label = 'Carregando módulo...' }) => (
@@ -46,11 +46,9 @@ const SecurityAntiFraudPanel = lazy(() => import('./components/security/Security
 const SreObservabilityDashboard = lazy(() => import('./components/sre/SreObservabilityDashboard').then(m => ({ default: m.SreObservabilityDashboard })));
 const CicdEnvironmentsPanel = lazy(() => import('./components/cicd/CicdEnvironmentsPanel').then(m => ({ default: m.CicdEnvironmentsPanel })));
 
-// Code-splitting security and admin authentication modals
+// Code-splitting unified minimalist authentication and recovery modals
 const SecretDialpadModal = lazy(() => import('./components/public/SecretDialpadModal').then(m => ({ default: m.SecretDialpadModal })));
-const MasterAuthModal = lazy(() => import('./components/master/MasterAuthModal').then(m => ({ default: m.MasterAuthModal })));
 const ShamirBreakglassModal = lazy(() => import('./components/master/ShamirBreakglassModal').then(m => ({ default: m.ShamirBreakglassModal })));
-const DriverAuthModal = lazy(() => import('./components/driver/DriverAuthModal').then(m => ({ default: m.DriverAuthModal })));
 
 const MODULE_BREADCRUMBS: Record<MasterTab, { domain: string; file: string }> = {
   shell: { domain: '01. CORE & DESPACHO', file: '1_v2_unified_shell_rbac.tsx' },
@@ -81,6 +79,9 @@ const AppContent: React.FC = () => {
     currentPath,
     navigateSpaRoute,
     lastMatchingLatencyMs,
+    authReady,
+    resolvedAuthRole,
+    returnToPublicView,
     lockAndReturnToPublic,
     triggerDialpadOpen,
     setTriggerDialpadOpen
@@ -109,7 +110,11 @@ const AppContent: React.FC = () => {
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-[#005A2B] selection:text-white">
       {/* 0. ROTA NÃO ENCONTRADA (SPA Fallback 404 Recovery) */}
-      {!isSpaRouteFound ? (
+      {!authReady && (shellMode === 'master_ecosystem' || shellMode === 'driver_view') ? (
+        <main className="flex-1 flex flex-col justify-center items-center">
+          <ViewFallbackLoader label="A verificar permissões de conta..." />
+        </main>
+      ) : !isSpaRouteFound ? (
         <main className="flex-1 flex flex-col justify-center items-center">
           <SpaNotFoundFallback
             attemptedPath={currentPath}
@@ -125,15 +130,15 @@ const AppContent: React.FC = () => {
             </main>
           )}
 
-          {/* 2. MODO MOTORISTA: Apenas o smartphone do motorista */}
-          {shellMode === 'driver_view' && (
+          {/* 2. MODO MOTORISTA: Apenas para contas de motorista verificadas (ou preview do Super Admin) */}
+          {shellMode === 'driver_view' && (resolvedAuthRole === 'DRIVER' || resolvedAuthRole === 'SUPER_ADMIN') && (
             <main className="flex-1 flex flex-col justify-center items-center">
               <DriverSinglePhoneView />
             </main>
           )}
 
-          {/* 3. MODO MASTER/FOUNDER: Workspace Operacional estilo VS Code (Sidebar Pai-Filho-Neto + Centro 100% Limpo) */}
-          {shellMode === 'master_ecosystem' && (
+          {/* 3. MODO MASTER/ENTERPRISE: Exclusivo para Super Admin verificado (silajunho@gmail.com) */}
+          {shellMode === 'master_ecosystem' && resolvedAuthRole === 'SUPER_ADMIN' && (
             <Suspense fallback={<ViewFallbackLoader label="Carregando Console Enterprise RIDING.ao..." />}>
               <div className="min-h-screen flex bg-[#141414]">
                 {/* Barra Lateral Esquerda Recolhível Estilo VS Code */}
@@ -170,12 +175,21 @@ const AppContent: React.FC = () => {
                       </span>
 
                       <button
+                        onClick={returnToPublicView}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                        title="Retornar à interface comercial do passageiro"
+                      >
+                        <ArrowLeft className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <span>Passageiro</span>
+                      </button>
+
+                      <button
                         onClick={handleExitMaster}
                         className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-700 border border-red-800/80 text-red-100 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
-                        title="Encerrar sessão administrativa e retornar ao Portal Público"
+                        title="Terminar sessão administrativa e voltar ao Portal Público"
                       >
                         <LogOut className="w-3 h-3 shrink-0" />
-                        <span>Voltar ao Passageiro</span>
+                        <span>Sair</span>
                       </button>
                     </div>
                   </header>
@@ -231,12 +245,10 @@ const AppContent: React.FC = () => {
         </>
       )}
 
-      {/* Modais de Segurança e Acesso Camuflado Carregados Sob Demanda */}
+      {/* Modal de Autenticação Unificado */}
       <Suspense fallback={null}>
         <SecretDialpadModal />
-        <MasterAuthModal />
         <ShamirBreakglassModal />
-        <DriverAuthModal />
       </Suspense>
     </div>
   );

@@ -1,52 +1,85 @@
 {
   "entities": {
-    "User": {
-      "title": "User",
-      "description": "User profile for passengers and system operators (Camada Operacional)",
+    "Admin": {
+      "title": "Admin",
+      "description": "Verified Super Admin identity record (restricted strictly to silajunho@gmail.com)",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Unique user ID" },
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email", "description": "Verified Super Admin email" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN"] },
+        "name": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile for passengers, isolated drivers, and Super Admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique user ID (Firebase Auth UID)" },
         "name": { "type": "string", "description": "User full name" },
+        "email": { "type": "string", "format": "email" },
         "phoneNumber": { "type": "string", "description": "Angolan MSISDN phone number (+244)" },
-        "role": { "type": "string", "enum": ["PASSENGER", "DRIVER", "MASTER", "FOUNDER"] },
+        "role": { "type": "string", "enum": ["PASSENGER", "DRIVER", "SUPER_ADMIN"] },
+        "emailVerified": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "name", "phoneNumber", "role"]
+      "required": ["id", "name", "role"]
     },
     "Driver": {
       "title": "Driver",
-      "description": "Driver profile and real-time operational status in Luanda (Camada Operacional)",
+      "description": "Isolated driver operational profile, vehicle data, and real-time status in Luanda",
       "type": "object",
       "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID" },
         "id": { "type": "string", "description": "Driver unique identifier" },
         "name": { "type": "string", "description": "Driver name" },
+        "email": { "type": "string", "format": "email", "description": "Verified driver email" },
         "phone": { "type": "string", "description": "Phone number" },
         "vehicleModel": { "type": "string", "description": "Vehicle make/model (e.g. Toyota Hiace, Hyundai i10)" },
         "plateNumber": { "type": "string", "description": "Luanda vehicle plate registration" },
         "geohash": { "type": "string", "description": "Current geohash-7 location" },
         "lat": { "type": "number", "description": "Latitude" },
         "lng": { "type": "number", "description": "Longitude" },
-        "status": { "type": "string", "enum": ["ONLINE", "BUSY", "OFFLINE"] },
+        "status": { "type": "string", "enum": ["ONLINE", "BUSY", "OFFLINE", "online", "offline", "arriving", "in_trip"] },
+        "accountStatus": { "type": "string", "enum": ["active", "pending_verification", "blocked", "suspended"] },
+        "walletBalanceAOA": { "type": "number", "description": "Isolated driver earnings balance in AOA" },
         "rating": { "type": "number", "description": "Driver rating (1-5)" },
-        "completedTrips": { "type": "number", "description": "Total completed rides" }
+        "completedTrips": { "type": "number", "description": "Total completed rides" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "name", "status"]
+      "required": ["uid", "name", "email", "status"]
+    },
+    "DriverWallet": {
+      "title": "DriverWallet",
+      "description": "Isolated driver wallet balance and ledger summary",
+      "type": "object",
+      "properties": {
+        "driverId": { "type": "string", "description": "Driver Firebase Auth UID" },
+        "balanceAOA": { "type": "number", "description": "Current wallet balance in AOA" },
+        "currency": { "type": "string", "enum": ["AOA"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["driverId", "balanceAOA", "currency"]
     },
     "Ride": {
       "title": "Ride",
-      "description": "Operational ride document connecting passenger and driver in Luanda (Camada Operacional)",
+      "description": "Operational ride document connecting passenger and assigned driver in Luanda",
       "type": "object",
       "properties": {
         "id": { "type": "string", "description": "Unique trip ID" },
         "passengerId": { "type": "string", "description": "Passenger UID" },
         "passengerName": { "type": "string", "description": "Passenger name" },
         "passengerPhone": { "type": "string", "description": "Passenger phone" },
-        "driverId": { "type": "string", "description": "Assigned driver ID" },
+        "driverId": { "type": "string", "description": "Assigned driver UID" },
         "originName": { "type": "string", "description": "Pickup anchor name" },
         "destinationName": { "type": "string", "description": "Destination anchor name" },
         "fareAOA": { "type": "number", "description": "Trip fare in Angolan Kwanza" },
-        "paymentMethod": { "type": "string", "enum": ["MULTICAIXA_EXPRESS", "MULTICAIXA_REFERENCE", "CASH"] },
-        "status": { "type": "string", "enum": ["REQUESTED", "ACCEPTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "driverShareAOA": { "type": "number", "description": "Net 85% driver earnings in AOA" },
+        "paymentMethod": { "type": "string", "enum": ["MULTICAIXA_EXPRESS", "MULTICAIXA_REFERENCE", "CASH", "WALLET"] },
+        "status": { "type": "string", "enum": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "passengerId", "originName", "destinationName", "fareAOA", "status"]
@@ -110,21 +143,29 @@
     }
   },
   "firestore": {
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "[TIER 2 - SOVEREIGN] Verified SUPER_ADMIN record restricted strictly to silajunho@gmail.com"
+    },
     "/users/{userId}": {
       "schema": "User",
-      "description": "[TIER 2 - OPERATIONAL] Stores passenger and operator profiles"
+      "description": "[TIER 2 - OPERATIONAL] Stores user profiles with strict UID isolation"
     },
     "/drivers/{driverId}": {
       "schema": "Driver",
-      "description": "[TIER 2 - OPERATIONAL] Stores driver profiles, telemetry and active status"
+      "description": "[TIER 2 - OPERATIONAL] Stores isolated driver profiles, telemetry and active status"
+    },
+    "/driver_wallets/{driverId}": {
+      "schema": "DriverWallet",
+      "description": "[TIER 1 - TRANSACTIONAL] Isolated driver wallet balances (Zero-Client-Update)"
     },
     "/rides/{rideId}": {
       "schema": "Ride",
-      "description": "[TIER 2 - OPERATIONAL] Stores active and historic ride states"
+      "description": "[TIER 2 - OPERATIONAL] Stores active and historic ride states scoped by passengerId/driverId"
     },
     "/driver_telemetry/{driverId}": {
       "schema": "Driver",
-      "description": "[TIER 2 - OPERATIONAL] High-frequency GPS telemetry and velocity"
+      "description": "[TIER 2 - OPERATIONAL] High-frequency GPS telemetry scoped to owner driver"
     },
     "/transactions/{transactionId}": {
       "schema": "PaymentTransaction",

@@ -30,7 +30,6 @@ import {
   Car,
   Key
 } from 'lucide-react';
-import { HiddenEntryModal } from './HiddenEntryModal';
 import { BootstrapVaultViewer } from './BootstrapVaultViewer';
 
 export const UnifiedShellExperience: React.FC = () => {
@@ -40,47 +39,11 @@ export const UnifiedShellExperience: React.FC = () => {
     activePermissions,
     togglePermission,
     hasPermission,
-    escalationSession,
-    terminateEscalationSession,
-    setHiddenEntryModalOpen,
-    activeTrip,
-    passengerWalletAOA,
-    drivers,
     setActiveTab
   } = useSystem();
 
-  const [gestureHoldTimer, setGestureHoldTimer] = useState<number | null>(null);
-  const [gestureProgress, setGestureProgress] = useState<number>(0);
-
-  // Press & hold secret gesture handler on the logo
-  const handleLogoMouseDown = () => {
-    let progress = 0;
-    const interval = window.setInterval(() => {
-      progress += 20;
-      setGestureProgress(progress);
-      if (progress >= 100) {
-        clearInterval(interval);
-        setGestureHoldTimer(null);
-        setGestureProgress(0);
-        setHiddenEntryModalOpen(true);
-      }
-    }, 120);
-    setGestureHoldTimer(interval);
-  };
-
-  const handleLogoMouseUp = () => {
-    if (gestureHoldTimer) {
-      clearInterval(gestureHoldTimer);
-      setGestureHoldTimer(null);
-      setGestureProgress(0);
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Hidden Entry Modal */}
-      <HiddenEntryModal />
-
       {/* 1. Header & Architecture V2 Notice */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -94,83 +57,16 @@ export const UnifiedShellExperience: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-neutral-400 mt-1">
-              O aplicativo nunca pergunta seu papel. A UI nasce diretamente das <strong>permissões atômicas</strong> resolvidas pelo Shell.
+              O aplicativo nunca pergunta seu papel. A UI nasce diretamente das <strong>permissões atômicas</strong> resolvidas pelo Firebase Auth &amp; Shell.
             </p>
           </div>
 
-          {/* Secret Gesture Trigger Button */}
-          <div className="flex items-center gap-2">
-            <button
-              onMouseDown={handleLogoMouseDown}
-              onMouseUp={handleLogoMouseUp}
-              onTouchStart={handleLogoMouseDown}
-              onTouchEnd={handleLogoMouseUp}
-              className="relative overflow-hidden group flex items-center gap-2 px-4 py-2 rounded-2xl bg-neutral-950 border border-neutral-700 hover:border-emerald-500 text-xs font-bold transition-all shadow-md"
-            >
-              {/* Hold Progress Bar */}
-              {gestureProgress > 0 && (
-                <div
-                  className="absolute inset-0 bg-[#005A2B]/40 transition-all"
-                  style={{ width: `${gestureProgress}%` }}
-                />
-              )}
-              <Fingerprint className="w-4 h-4 text-[#FFC107] relative z-10 group-hover:scale-110 transition-transform" />
-              <span className="relative z-10 text-neutral-200">
-                {gestureProgress > 0 ? `Segure (${gestureProgress}%)` : 'Gesto Oculto (Segurar)'}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setHiddenEntryModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-300 transition-colors"
-            >
-              <Key className="w-3.5 h-3.5 text-amber-400" />
-              <span>Desafio Manual</span>
-            </button>
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-emerald-950/60 border border-emerald-600/40 text-xs font-semibold text-emerald-300">
+            <Shield className="w-4 h-4 text-[#FFC107]" />
+            <span>SUPER_ADMIN Verificado</span>
           </div>
         </div>
       </div>
-
-      {/* 2. Escalation Session Alert Banner (if active) */}
-      {escalationSession.isActive && (
-        <div className="bg-gradient-to-r from-[#005A2B] via-emerald-900 to-neutral-900 border-2 border-emerald-400 rounded-3xl p-5 shadow-2xl text-white flex flex-wrap items-center justify-between gap-4 animate-in fade-in duration-300">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-[#FFC107] text-[#1A1A1A] rounded-2xl font-black shadow-lg animate-pulse">
-              <Shield className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] uppercase font-mono font-bold bg-black/40 px-2 py-0.5 rounded text-[#FFC107]">
-                  Sessão Temporária de Founder Ativa
-                </span>
-                <span className="text-[10px] font-mono text-emerald-200">{escalationSession.auditId}</span>
-              </div>
-              <h4 className="text-base font-bold mt-0.5">
-                Privilégios Elevados Concedidos (ALL_PERMISSIONS)
-              </h4>
-              <p className="text-xs text-emerald-100/80">
-                Auditado via <code>system.audit</code>. Timeout de autodestruição em andamento.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="bg-black/60 border border-emerald-500/50 px-4 py-2 rounded-2xl text-center">
-              <span className="text-[10px] uppercase font-mono text-emerald-300 block">Tempo Restante:</span>
-              <span className="text-lg font-mono font-bold text-[#FFC107]">
-                {escalationSession.remainingSeconds}s
-              </span>
-            </div>
-
-            <button
-              onClick={() => terminateEscalationSession('Encerramento manual pelo operador')}
-              className="px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-all shadow-md"
-            >
-              Destruir Sessão
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* 3. The 6-Stage OS Lifecycle Visualization */}
       <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">

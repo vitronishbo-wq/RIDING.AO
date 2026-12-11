@@ -1,10 +1,10 @@
 import React from 'react';
 import { DriverProductionCockpit } from './DriverProductionCockpit';
 import { useSystem } from '../../context/SystemContext';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, LogOut } from 'lucide-react';
 
 export const DriverSinglePhoneView: React.FC = () => {
-  const { lockAndReturnToPublic } = useSystem();
+  const { returnToPublicView, logoutAccount } = useSystem();
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[100dvh] w-full bg-neutral-950 sm:py-4 animate-in fade-in duration-200">
@@ -12,16 +12,21 @@ export const DriverSinglePhoneView: React.FC = () => {
       <div className="hidden sm:flex w-full max-w-[390px] mb-2.5 items-center justify-between px-1">
         <button
           type="button"
-          onClick={lockAndReturnToPublic}
+          onClick={returnToPublicView}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 hover:text-white text-xs font-semibold transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-emerald-400" />
           <span>Voltar ao Passageiro</span>
         </button>
 
-        <span className="text-xs text-neutral-400 font-medium">
-          Modo Condução
-        </span>
+        <button
+          type="button"
+          onClick={() => void logoutAccount()}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-red-950/70 border border-neutral-800 hover:border-red-800/60 text-neutral-300 hover:text-red-200 text-xs font-medium transition-colors"
+        >
+          <LogOut className="w-3.5 h-3.5 text-red-400" />
+          <span>Sair</span>
+        </button>
       </div>
 
       {/* Responsive Production Driving Cockpit (Full-screen on mobile, phone frame on desktop) */}
