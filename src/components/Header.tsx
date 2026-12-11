@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSystem } from '../context/SystemContext';
-import { buildCanonicalPath } from '../utils/spaRouter';
+import { buildCanonicalPath, MasterTab } from '../utils/spaRouter';
 import {
   ShieldCheck,
   Smartphone,
@@ -18,11 +18,12 @@ import {
   UserCheck,
   Coins,
   Mail,
-  MessageSquare
+  MessageSquare,
+  FlaskConical
 } from 'lucide-react';
 
 interface NavItem {
-  id: 'shell' | 'simulator' | 'constitution' | 'matching' | 'topology' | 'database' | 'api' | 'design' | 'analytics' | 'finance' | 'gmail' | 'chat';
+  id: MasterTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
@@ -63,6 +64,7 @@ export const Header: React.FC = () => {
     { id: 'finance', label: 'Cadeia Financeira (Cap 17)', icon: Coins, badge: 'AppyPay' },
     { id: 'gmail', label: 'Gmail & Recibos', icon: Mail, badge: 'Workspace' },
     { id: 'chat', label: 'Google Chat & Frota', icon: MessageSquare, badge: 'Workspace' },
+    { id: 'tests', label: 'Testes de Integração', icon: FlaskConical, badge: '8 Suítes' },
     { id: 'api', label: 'APIs & Payloads', icon: Terminal },
     { id: 'design', label: 'Design System', icon: Palette },
     { id: 'analytics', label: 'Eventos & Auditoria', icon: Activity }

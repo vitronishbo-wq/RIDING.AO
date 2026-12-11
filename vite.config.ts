@@ -1,11 +1,81 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 
-export default defineConfig(() => {
+function createBuildVersion(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function ridingZeroDowntimeBuildPlugin(buildVersion: string): Plugin {
+  let outDir = 'dist';
+  let isBuild = false;
+
   return {
-    plugins: [react(), tailwindcss()],
+    name: 'riding-zero-downtime-build',
+    configResolved(config) {
+      outDir = config.build.outDir || 'dist';
+      isBuild = config.command === 'build';
+    },
+    closeBundle() {
+      if (!isBuild) return;
+      const distPath = path.resolve(__dirname, outDir);
+      if (!fs.existsSync(distPath)) return;
+
+      // 1. Collect critical entry assets from built index.html for instant millisecond boot
+      const precacheSet = new Set<string>([
+        '/',
+        '/index.html',
+        '/manifest.json',
+        '/icon.svg',
+      ]);
+
+      const indexHtmlPath = path.join(distPath, 'index.html');
+      if (fs.existsSync(indexHtmlPath)) {
+        const html = fs.readFileSync(indexHtmlPath, 'utf-8');
+        const assetRegex = /(?:src|href)="(\/assets\/[^"]+)"/g;
+        let match: RegExpExecArray | null;
+        while ((match = assetRegex.exec(html)) !== null) {
+          precacheSet.add(match[1]);
+        }
+      }
+
+      const precacheAssets = Array.from(precacheSet);
+
+      // 2. Write /dist/version.json for silent background deploy detection
+      const versionPayload = {
+        version: buildVersion,
+        builtAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(
+        path.join(distPath, 'version.json'),
+        JSON.stringify(versionPayload),
+        'utf-8'
+      );
+
+      // 3. Stamp /dist/sw.js with build version and critical entry precache list
+      const swPath = path.join(distPath, 'sw.js');
+      if (fs.existsSync(swPath)) {
+        let swContent = fs.readFileSync(swPath, 'utf-8');
+        swContent = swContent
+          .replace(/__RIDING_BUILD_VERSION__/g, buildVersion)
+          .replace(/__RIDING_PRECACHE_ASSETS__/g, JSON.stringify(precacheAssets));
+        fs.writeFileSync(swPath, swContent, 'utf-8');
+      }
+    },
+  };
+}
+
+export default defineConfig(({command}) => {
+  const buildVersion = command === 'build' ? createBuildVersion() : 'dev';
+
+  return {
+    base: '/',
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildVersion),
+    },
+    plugins: [react(), tailwindcss(), ridingZeroDowntimeBuildPlugin(buildVersion)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

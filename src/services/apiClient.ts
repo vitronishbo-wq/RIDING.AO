@@ -215,49 +215,27 @@ class CentralizedApiClient {
   }
 
   // ==========================================
-  // 3. PAYMENTS & FINANCE APIS (APPYPAY / EMIS)
+  // 3. CASH OPERATIONS & ESSENTIAL WALLET APIS
   // ==========================================
 
-  public async createPaymentIntent(payload: {
+  public async settleCashRide(payload: {
     rideId: string;
+    driverId?: string;
     amountAOA: number;
-    paymentMethod: string;
-    idempotencyKey: string;
-  }): Promise<ApiResponse<{ paymentIntentId: string; status: string; amountAOA: number }>> {
-    return this.request('/payments/intent', {
+  }): Promise<ApiResponse<{ rideId: string; paymentMethod: string; grossFareAOA: number; driverNetAOA: number; platformCommissionAOA: number; status: string }>> {
+    return this.request('/rides/cash/settle', {
       method: 'POST',
       body: payload,
     });
   }
 
-  public async triggerGpoCharge(payload: {
-    rideId: string;
-    phoneNumber: string;
-    amountAOA: number;
-  }): Promise<ApiResponse<{ providerTransactionId: string; status: string; timeoutSeconds: number }>> {
-    return this.request('/payments/charge/gpo', {
-      method: 'POST',
-      body: payload,
-    });
-  }
-
-  public async generateMulticaixaReference(payload: {
-    rideId: string;
-    amountAOA: number;
-  }): Promise<ApiResponse<{ entityId: string; referenceNumber: string; amountAOA: number; expiresAt: string }>> {
-    return this.request('/payments/charge/ref', {
-      method: 'POST',
-      body: payload,
-    });
-  }
-
-  public async getPaymentStatus(transactionId: string): Promise<ApiResponse<{ transactionId: string; status: string; amountAOA: number }>> {
-    return this.request(`/payments/${transactionId}/status`, {
+  public async getEnvAudit(): Promise<ApiResponse<{ status: string; cashOnlyMode: boolean; essentialVariablesCount: number }>> {
+    return this.request('/system/env-audit', {
       method: 'GET',
     });
   }
 
-  public async getDriverWallet(driverId: string): Promise<ApiResponse<{ balanceAOA: number; pendingPayoutAOA: number; currency: string }>> {
+  public async getDriverWallet(driverId: string): Promise<ApiResponse<{ availableBalanceAOA: number; pendingCashCommissionAOA: number; currency: string }>> {
     return this.request(`/finance/wallet?driverId=${driverId}`, {
       method: 'GET',
     });
@@ -304,6 +282,37 @@ class CentralizedApiClient {
 
   public async getPublicStatus(): Promise<ApiResponse<{ service: string; status: string; uptimePercentage: number }>> {
     return this.request('/public/status', { method: 'GET' });
+  }
+
+  // ==========================================
+  // 6. PIPELINE AUDIT: FRONTEND -> BACKEND -> FIREBASE
+  // ==========================================
+
+  public async getCommunicationFlow(): Promise<ApiResponse<any>> {
+    return this.request('/communication/flow', { method: 'GET' });
+  }
+
+  public async runCommunicationProbe(): Promise<ApiResponse<any>> {
+    return this.request('/communication/probe', {
+      method: 'POST',
+      body: { clientTimestamp: new Date().toISOString() },
+    });
+  }
+
+  // ==========================================
+  // 7. FIRESTORE QUERY & COMPOSITE INDEXES AUDIT
+  // ==========================================
+
+  public async getFirestoreIndexesReport(): Promise<ApiResponse<{
+    status: string;
+    verifiedAt: string;
+    totalCompositeIndexes: number;
+    collectionsIndexed: string[];
+    indexes: any[];
+    zeroScanEnforced: boolean;
+    paginationLimitEnforced: boolean;
+  }>> {
+    return this.request('/system/firestore-indexes', { method: 'GET' });
   }
 }
 

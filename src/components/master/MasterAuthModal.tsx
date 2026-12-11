@@ -39,7 +39,7 @@ export const MasterAuthModal: React.FC = () => {
                   ROLE: FOUNDER
                 </span>
               </div>
-              <p className="text-xs text-neutral-400">Gatilho *#7668# &rarr; Verificação de Acesso</p>
+              <p className="text-xs text-neutral-400">Verificação de Acesso Executivo</p>
             </div>
           </div>
           <button
@@ -62,7 +62,7 @@ export const MasterAuthModal: React.FC = () => {
             </div>
 
             <p className="text-[11px] text-neutral-300 leading-relaxed">
-              O código <strong>*#7668#</strong> foi aceito como gatilho de descoberta. A autorização do Modo Master agora é validada via <strong>Firebase Auth</strong> + <strong>Firestore Security Rules</strong> com privilégio de Fundador / Operações.
+              A autorização do Modo Master é validada via <strong>PIN de 6 dígitos</strong>, <strong>Passkey / Biometria</strong> e <strong>Firebase Auth + Firestore Rules</strong> com privilégio de Fundador / Operações.
             </p>
 
             <div className="pt-2 border-t border-neutral-800/80 grid grid-cols-2 gap-2 text-[10px] text-neutral-400 font-mono">

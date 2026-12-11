@@ -357,7 +357,7 @@ export const INITIAL_MANAGED_CREDENTIALS: ManagedUserCredential[] = [
     id: 'adm_kizua_01',
     name: 'Kizua Muanza (Superadmin)',
     role: 'OPS_ADMIN',
-    pin: '7668',
+    pin: '852456',
     phone: '+244 912 000 001',
     status: 'active',
     updatedAt: '2026-08-20 08:00'

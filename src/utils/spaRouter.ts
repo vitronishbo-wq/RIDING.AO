@@ -21,7 +21,13 @@ export type MasterTab =
   | 'analytics'
   | 'finance'
   | 'gmail'
-  | 'chat';
+  | 'chat'
+  | 'tests'
+  | 'operations'
+  | 'fleet'
+  | 'security'
+  | 'sre'
+  | 'cicd';
 
 export const VALID_MASTER_TABS: MasterTab[] = [
   'shell',
@@ -35,7 +41,13 @@ export const VALID_MASTER_TABS: MasterTab[] = [
   'analytics',
   'finance',
   'gmail',
-  'chat'
+  'chat',
+  'tests',
+  'operations',
+  'fleet',
+  'security',
+  'sre',
+  'cicd'
 ];
 
 export interface ParsedRoute {
@@ -128,7 +140,20 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
     }
   }
 
-  // 5. Query param based mode override (e.g. ?mode=driver or ?mode=master&tab=finance)
+  // 5. Direct Tab Shortcuts at Root Level (e.g. /finance, /topology, /database, /tests)
+  const cleanTrimmed = effectivePath.startsWith('/') ? effectivePath.substring(1) : effectivePath;
+  if (VALID_MASTER_TABS.includes(cleanTrimmed as MasterTab)) {
+    return {
+      shellMode: 'master_ecosystem',
+      activeTab: cleanTrimmed as MasterTab,
+      isKnownRoute: true,
+      rawPath: pathname,
+      normalizedPath: `/master/${cleanTrimmed}`,
+      queryParams
+    };
+  }
+
+  // 6. Query param based mode override (e.g. ?mode=driver or ?mode=master&tab=finance)
   if (queryParams['mode'] === 'driver') {
     return {
       shellMode: 'driver_view',
@@ -153,7 +178,7 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
     };
   }
 
-  // 6. Unknown route fallback
+  // 7. Unknown route fallback (Render SpaNotFoundFallback with zero crash and safe auto-redirection)
   return {
     shellMode: 'public_passenger',
     activeTab: 'shell',
@@ -162,6 +187,24 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
     normalizedPath: effectivePath,
     queryParams
   };
+}
+
+/**
+ * Returns all canonical SPA routes supported by RIDING.ao ecosystem
+ */
+export function getAllCanonicalSpaRoutes(): { path: string; mode: ShellViewMode; tab?: MasterTab; description: string }[] {
+  return [
+    { path: '/', mode: 'public_passenger', description: 'Portal do Passageiro (Raiz)' },
+    { path: '/passenger', mode: 'public_passenger', description: 'Portal do Passageiro' },
+    { path: '/driver', mode: 'driver_view', description: 'Cockpit do Motorista' },
+    { path: '/master', mode: 'master_ecosystem', tab: 'shell', description: 'Console Master Administrativo' },
+    ...VALID_MASTER_TABS.map((tab) => ({
+      path: `/master/${tab}`,
+      mode: 'master_ecosystem' as ShellViewMode,
+      tab,
+      description: `Módulo Master: ${tab.toUpperCase()}`
+    }))
+  ];
 }
 
 /**

@@ -3,120 +3,304 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    // HELPER FUNCTIONS (RBAC & SOVEREIGN ACCESS CONTROL)
+    // 0. GLOBAL SAFETY NET & DEFAULT-DENY
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 1. HELPER FUNCTIONS (RBAC & SOVEREIGN ACCESS CONTROL)
     // =========================================================================
     function isAuthenticated() {
       return request.auth != null;
-    }
-
-    function isMaster() {
-      return isAuthenticated() && request.auth.token.role == 'MASTER';
     }
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isMaster() {
+      return isAuthenticated() && (
+        request.auth.token.role == 'MASTER' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isDriver() {
-      return isAuthenticated() && request.auth.token.role == 'DRIVER';
+      return isAuthenticated() && (
+        request.auth.token.role == 'DRIVER' ||
+        exists(/databases/$(database)/documents/drivers/$(request.auth.uid))
+      );
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     // =========================================================================
-    // CAMADA 1: DADOS TRANSACIONAIS (FINANCEIRO, LEDGER & PAGAMENTOS ACID)
-    // Regra: Imutabilidade estrita. Clientes NUNCA escrevem diretamente.
+    // CAMADA 1: DADOS CRÍTICOS & FINANCEIROS (ACID SOVEREIGN LEDGER & PAYMENTS)
+    // REGRA DE OURO: Clientes NUNCA escrevem diretamente (Zero Client Write).
+    // Mutação permitida EXCLUSIVAMENTE via Backend Server / Firebase Admin SDK.
     // =========================================================================
 
-    // 1.1 Transações Financeiras (EMIS / AppyPay / Multicaixa)
+    // 1.1 Transações Financeiras (EMIS / AppyPay / Multicaixa Express & Ref)
     match /transactions/{transactionId} {
       allow read: if isAuthenticated() && (
+        resource.data.passengerId == request.auth.uid ||
+        resource.data.driverId == request.auth.uid ||
         resource.data.fromUid == request.auth.uid ||
         resource.data.toUid == request.auth.uid ||
+        isMaster()
+      );
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 1.2 Pagamentos Gerais
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (
         resource.data.passengerId == request.auth.uid ||
         resource.data.driverId == request.auth.uid ||
         isMaster()
       );
-      allow write: if isMaster();
+      allow write: if false; // Zero Client Direct Write
     }
 
-    // 1.2 Intenções de Pagamento (Idempotência e Conciliação)
+    // 1.3 Intenções de Pagamento (Idempotência e Conciliação)
     match /payment_intents/{intentId} {
       allow read: if isAuthenticated() && (
         resource.data.passengerId == request.auth.uid ||
         isMaster()
       );
-      allow write: if isMaster();
+      allow write: if false; // Zero Client Direct Write
     }
 
-    // 1.3 Entradas de Ledger de Partida Dobrada e Split 85/15
+    // 1.4 Entradas de Ledger de Partida Dobrada e Split 85/15 Soberano
     match /riding_ledger_entries/{entryId} {
       allow read: if isAuthenticated() && (
         resource.data.driverId == request.auth.uid ||
         isMaster()
       );
-      allow write: if isMaster();
+      allow write: if false; // Zero Client Direct Write
     }
 
-    // 1.4 Contas de Liquidação e Payout dos Motoristas
+    // 1.5 Ledger Imutável e Livro-Razão Central
+    match /ledger/{entryId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /sovereign_ledger/{entryId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 1.6 Contas de Liquidação e Payout dos Motoristas
     match /driver_payment_accounts/{driverId} {
       allow read: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
-      allow write: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /driver_wallets/{driverId} {
+      allow read: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /wallets/{walletId} {
+      allow read: if isAuthenticated() && (request.auth.uid == walletId || isMaster());
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 1.7 Liquidações & Payouts Bancários
+    match /payouts/{payoutId} {
+      allow read: if isAuthenticated() && (resource.data.driverId == request.auth.uid || isMaster());
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /driver_payouts/{payoutId} {
+      allow read: if isAuthenticated() && (resource.data.driverId == request.auth.uid || isMaster());
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /settlements/{settlementId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
     }
 
     // =========================================================================
-    // CAMADA 2: DADOS OPERACIONAIS (TEMPO REAL, TELEMETRIA & DESPACHO EFÊMERO)
-    // Regra: Alta frequência, TTL volátil, sem exposição de dados financeiros.
+    // CAMADA 2: SEGURANÇA MASTER, SHAMIR BREAK-GLASS & AUDITORIA
+    // REGRA DE OURO: Clientes NUNCA escrevem diretamente.
     // =========================================================================
 
-    // 2.1 Telemetria Veicular e GPS em Tempo Real
+    // 2.1 Chaves Master e Segredos Shamir
+    match /master_keys/{keyId} {
+      allow read, write: if false; // 100% Bloqueado de qualquer leitura/escrita de cliente
+    }
+
+    // 2.2 Eventos de Break-Glass e Auditoria de Segurança
+    match /breakglass_events/{eventId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /security_events/{eventId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /admins/{adminId} {
+      allow read: if isMaster();
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // =========================================================================
+    // CAMADA 3: DADOS PÚBLICOS & CATÁLOGO (Zero PII, Somente Leitura)
+    // REGRA: Leitura 100% pública. Escrita NUNCA por clientes comuns.
+    // =========================================================================
+
+    // 3.1 Bairros e Paragens de Luanda (Âncoras Geográficas)
+    match /locations/{locationId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 3.2 Catálogo Público de Localizações
+    match /public_locations/{locationId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 3.3 Matriz Pública de Tarifas e Piso 500 AOA
+    match /public_tariffs/{tariffId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /tariffs/{tariffId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 3.4 Catálogo de Pontos de Interesse (POI) Luanda
+    match /poi_catalog/{poiId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 3.5 Status Operacional do Sistema (Uptime & SLA)
+    match /system_status/{statusId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // 3.6 Configurações Gerais Soberanas da Plataforma
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    match /system_config/{configId} {
+      allow read: if true;
+      allow write: if false; // Zero Client Direct Write
+    }
+
+    // =========================================================================
+    // CAMADA 4: DADOS OPERACIONAIS PROTEGIDOS (TEMPO REAL & TELEMETRIA)
+    // REGRA: Acesso estrito por ABAC, anti-escalação de privilégios e
+    // blindagem de campos financeiros (clientes não alteram tarifas/saldos).
+    // =========================================================================
+
+    // 4.1 Perfis de Usuários (Passageiros e Operadores)
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isMaster());
+      allow create: if isOwner(userId) &&
+        !incoming().keys().hasAny(['role', 'isAdmin', 'isMaster', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'rating']);
+      allow update: if isOwner(userId) &&
+        !incoming().diff(existing()).affectedKeys().hasAny(['role', 'isAdmin', 'isMaster', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'id', 'createdAt', 'rating']);
+      allow delete: if false;
+    }
+
+    // 4.2 Perfis de Motoristas (Perfil Operacional)
+    match /drivers/{driverId} {
+      allow read: if isAuthenticated();
+      allow create, delete: if false; // Criação/aprovação estrita por servidor
+      allow update: if isOwner(driverId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'geohash', 'status', 'updatedAt', 'heading', 'speed', 'batteryLevel']) &&
+        !incoming().diff(existing()).affectedKeys().hasAny(['rating', 'completedTrips', 'walletBalanceAOA', 'commissionRate', 'verified', 'plateNumber', 'name', 'phone', 'vehicleModel']);
+    }
+
+    // 4.3 Telemetria Veicular e GPS em Tempo Real
     match /driver_telemetry/{driverId} {
       allow read: if isAuthenticated();
-      allow update, create: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
-      allow delete: if isMaster();
+      allow update, create: if isOwner(driverId) &&
+        !incoming().keys().hasAny(['walletBalanceAOA', 'rating', 'completedTrips', 'commissionRate']);
+      allow delete: if false;
     }
 
-    // 2.2 Localizações Ativas de Motoristas (Geohash)
+    // 4.4 Localizações Ativas de Motoristas (Geohash)
     match /driver_locations/{driverId} {
       allow read: if isAuthenticated();
-      allow update, create: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
-      allow delete: if isMaster();
+      allow update, create: if isOwner(driverId) &&
+        !incoming().keys().hasAny(['walletBalanceAOA', 'rating', 'completedTrips']);
+      allow delete: if false;
     }
 
-    // 2.3 Status de Disponibilidade (Online / Busy / Offline)
+    // 4.5 Status de Disponibilidade (Online / Busy / Offline)
     match /drivers_online/{driverId} {
       allow read: if isAuthenticated();
-      allow update, create: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
-      allow delete: if isMaster();
+      allow update, create: if isOwner(driverId) &&
+        !incoming().keys().hasAny(['walletBalanceAOA', 'rating', 'completedTrips']);
+      allow delete: if isOwner(driverId);
     }
 
-    // 2.4 Solicitações Ativas de Corrida (Despacho K-Ring)
+    // 4.6 Solicitações Ativas de Corrida (Despacho K-Ring)
     match /trip_requests/{requestId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && request.resource.data.passengerId == request.auth.uid;
+      allow create: if isAuthenticated() &&
+        isOwner(incoming().passengerId) &&
+        !incoming().keys().hasAny(['driverShareAOA', 'platformCommissionAOA', 'fareAOA']);
       allow update: if isAuthenticated() && (
-        resource.data.passengerId == request.auth.uid ||
+        isOwner(existing().passengerId) ||
         isDriver() ||
         isMaster()
-      );
-      allow delete: if isMaster();
+      ) && !incoming().diff(existing()).affectedKeys().hasAny(['fareAOA', 'platformCommissionAOA', 'driverShareAOA', 'splitRule']);
+      allow delete: if false;
     }
 
-    // 2.5 Corridas em Curso (Ciclo Operacional)
+    // 4.7 Corridas em Curso (Ciclo Operacional)
     match /rides/{rideId} {
       allow read: if isAuthenticated() && (
         resource.data.passengerId == request.auth.uid ||
         resource.data.driverId == request.auth.uid ||
         isMaster()
       );
-      allow create: if isAuthenticated() && request.resource.data.passengerId == request.auth.uid;
+      // Criação de corrida com valores financeiros é orquestrada pelo Gateway Render (/api/v1/rides/request)
+      allow create: if isAuthenticated() &&
+        isOwner(incoming().passengerId) &&
+        (incoming().status == 'REQUESTED' || incoming().status == 'SEARCHING') &&
+        !incoming().keys().hasAny(['driverShareAOA', 'platformCommissionAOA', 'payoutStatus', 'paymentStatus']);
+      // Atualizações de cliente NÃO podem alterar campos financeiros nem forçar status de liquidação
       allow update: if isAuthenticated() && (
-        resource.data.passengerId == request.auth.uid ||
-        resource.data.driverId == request.auth.uid ||
-        isMaster()
-      );
-      allow delete: if isMaster();
+        (isOwner(existing().passengerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt']) && incoming().status == 'CANCELLED') ||
+        (isOwner(existing().driverId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'updatedAt']) && (incoming().status == 'ACCEPTED' || incoming().status == 'ARRIVED' || incoming().status == 'IN_PROGRESS'))
+      ) && !incoming().diff(existing()).affectedKeys().hasAny(['fareAOA', 'priceAOA', 'quotedPriceAOA', 'platformCommissionAOA', 'driverShareAOA', 'paymentStatus', 'splitRule']);
+      allow delete: if false;
     }
 
-    // 2.6 Corridas Ativas em Tempo Real
+    // 4.8 Corridas Ativas em Tempo Real
     match /active_trips/{tripId} {
       allow read: if isAuthenticated() && (
         resource.data.passengerId == request.auth.uid ||
@@ -127,75 +311,33 @@ service cloud.firestore {
         resource.data.driverId == request.auth.uid ||
         resource.data.passengerId == request.auth.uid ||
         isMaster()
-      );
+      ) && !incoming().keys().hasAny(['platformCommissionAOA', 'driverShareAOA', 'fareAOA', 'priceAOA']);
     }
 
-    // 2.7 Presença e Heartbeat dos Usuários
+    // 4.9 Presença e Heartbeat dos Usuários
     match /presence/{userId} {
       allow read: if isAuthenticated();
-      allow write: if isAuthenticated() && (request.auth.uid == userId || isMaster());
+      allow write: if isOwner(userId);
     }
 
-    // 2.8 Perfis de Usuários (Operacionais)
-    match /users/{userId} {
-      allow read: if isAuthenticated() && (isOwner(userId) || isMaster());
-      allow create, update: if isAuthenticated() && (isOwner(userId) || isMaster());
-      allow delete: if isMaster();
+    // 4.10 Mensagens de Chat da Corrida (Imutáveis)
+    match /chat_messages/{messageId} {
+      allow read: if isAuthenticated() && (
+        resource.data.senderId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid ||
+        isMaster()
+      );
+      allow create: if isAuthenticated() && request.resource.data.senderId == request.auth.uid;
+      allow update, delete: if false;
     }
 
-    // 2.9 Cadastro de Veículos Operacionais
+    // 4.11 Cadastro de Veículos
     match /vehicles/{vehicleId} {
       allow read: if isAuthenticated();
-      allow update: if isAuthenticated() && (resource.data.driverId == request.auth.uid || isMaster());
-      allow create, delete: if isMaster();
-    }
-
-    // 2.10 Motoristas (Perfil Operacional)
-    match /drivers/{driverId} {
-      allow read: if isAuthenticated();
-      allow update: if isAuthenticated() && (request.auth.uid == driverId || isMaster());
-      allow create, delete: if isMaster();
-    }
-
-    // =========================================================================
-    // CAMADA 3: DADOS PÚBLICOS (CATÁLOGO ABERTO, TARIFAS & PONTOS DE INTERESSE)
-    // Regra: Leitura 100% pública (Zero PII). Escrita restrita a Master.
-    // =========================================================================
-
-    // 3.1 Bairros e Paragens de Luanda (Âncoras Geográficas)
-    match /locations/{locationId} {
-      allow read: if true;
-      allow write: if isMaster();
-    }
-
-    // 3.2 Catálogo Público de Localizações
-    match /public_locations/{locationId} {
-      allow read: if true;
-      allow write: if isMaster();
-    }
-
-    // 3.3 Matriz Pública de Tarifas e Piso 500 AOA
-    match /public_tariffs/{tariffId} {
-      allow read: if true;
-      allow write: if isMaster();
-    }
-
-    // 3.4 Catálogo de Pontos de Interesse (POI) Luanda
-    match /poi_catalog/{poiId} {
-      allow read: if true;
-      allow write: if isMaster();
-    }
-
-    // 3.5 Status Operacional do Sistema (Uptime & SLA)
-    match /system_status/{statusId} {
-      allow read: if true;
-      allow write: if isMaster();
-    }
-
-    // 3.6 Configurações Gerais Soberanas da Plataforma
-    match /settings/{settingId} {
-      allow read: if isAuthenticated() || true;
-      allow write: if isMaster();
+      allow update: if isAuthenticated() && (resource.data.driverId == request.auth.uid || isMaster()) &&
+        !incoming().diff(existing()).affectedKeys().hasAny(['verified', 'approvedBy', 'vin']);
+      allow create, delete: if false;
     }
   }
 }
+

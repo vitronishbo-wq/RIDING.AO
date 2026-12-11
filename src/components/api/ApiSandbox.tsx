@@ -167,6 +167,22 @@ const OFFICIAL_APIS: ApiEndpoint[] = [
     description: 'Descoberta de rotas e catálogo central de SLA do Render Gateway'
   },
   {
+    id: 'system-error-probe',
+    method: 'GET',
+    path: '/system/error-test',
+    category: 'Gateway',
+    description: 'Auditoria e diagnóstico de Tratamento Global de Erros (400/401/403/404/429/500/503/504)',
+    sampleBody: undefined
+  },
+  {
+    id: 'system-error-throw',
+    method: 'GET',
+    path: '/system/error-test?throw=true',
+    category: 'Gateway',
+    description: 'Teste de estresse: Disparo de Exceção Não Tratada interceptada pelo Global Error Handler',
+    sampleBody: undefined
+  },
+  {
     id: 'master-breakglass',
     method: 'POST',
     path: '/master/breakglass/validate',

@@ -1,0 +1,315 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import { useSystem } from '../../context/SystemContext';
+import { 
+  Users, 
+  Car, 
+  FileCheck2, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  ShieldCheck, 
+  Search, 
+  Filter, 
+  ExternalLink,
+  Award,
+  AlertTriangle,
+  FileText
+} from 'lucide-react';
+
+interface DriverApplication {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  experienceYears: number;
+  vehicleModel: string;
+  vehiclePlate: string;
+  vehicleYear: number;
+  inspectionStatus: 'APPROVED' | 'PENDING' | 'REJECTED';
+  documentStatus: 'VERIFIED' | 'UNDER_REVIEW' | 'REJECTED';
+  overallStatus: 'APPROVED' | 'IN_QUEUE' | 'SUSPENDED';
+  rating: number;
+  completedTrips: number;
+  appliedDate: string;
+}
+
+export const DriverFleetManagement: React.FC = () => {
+  const { drivers } = useSystem();
+  const [selectedTab, setSelectedTab] = useState<'POOL' | 'ONBOARDING' | 'INSPECTIONS'>('POOL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  const [applications, setApplications] = useState<DriverApplication[]>([
+    {
+      id: 'drv-app-101',
+      name: 'Bernardo Samuele',
+      phone: '+244 923 112 233',
+      city: 'Luanda (Cazenga)',
+      experienceYears: 4,
+      vehicleModel: 'Toyota Corolla 1.6',
+      vehiclePlate: 'LD-44-22-KJ',
+      vehicleYear: 2021,
+      inspectionStatus: 'APPROVED',
+      documentStatus: 'VERIFIED',
+      overallStatus: 'APPROVED',
+      rating: 4.92,
+      completedTrips: 342,
+      appliedDate: '2026-08-15'
+    },
+    {
+      id: 'drv-app-102',
+      name: 'João Baptista Kiala',
+      phone: '+244 912 889 900',
+      city: 'Luanda (Talatona)',
+      experienceYears: 6,
+      vehicleModel: 'Hyundai Accent',
+      vehiclePlate: 'LD-88-99-PL',
+      vehicleYear: 2022,
+      inspectionStatus: 'APPROVED',
+      documentStatus: 'UNDER_REVIEW',
+      overallStatus: 'IN_QUEUE',
+      rating: 0,
+      completedTrips: 0,
+      appliedDate: '2026-08-28'
+    },
+    {
+      id: 'drv-app-103',
+      name: 'Paulo Ndongala',
+      phone: '+244 945 001 928',
+      city: 'Luanda (Viana)',
+      experienceYears: 2,
+      vehicleModel: 'Kia Picanto',
+      vehiclePlate: 'LD-11-77-MN',
+      vehicleYear: 2017,
+      inspectionStatus: 'PENDING',
+      documentStatus: 'UNDER_REVIEW',
+      overallStatus: 'IN_QUEUE',
+      rating: 0,
+      completedTrips: 0,
+      appliedDate: '2026-08-29'
+    }
+  ]);
+
+  const handleApprove = (id: string) => {
+    setApplications(prev => prev.map(a => a.id === id ? { ...a, overallStatus: 'APPROVED', documentStatus: 'VERIFIED', inspectionStatus: 'APPROVED' } : a));
+    setActionMessage(`Candidatura ${id} aprovada com sucesso. Credenciais de acesso enviadas via SMS/WhatsApp.`);
+    setTimeout(() => setActionMessage(null), 4000);
+  };
+
+  const handleReject = (id: string) => {
+    setApplications(prev => prev.map(a => a.id === id ? { ...a, overallStatus: 'SUSPENDED' } : a));
+    setActionMessage(`Candidatura ${id} recusada com base no Cap. 09 (Padrões de Frota).`);
+    setTimeout(() => setActionMessage(null), 4000);
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* Header */}
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-[#FFC107]/20 border border-[#FFC107]/40 flex items-center justify-center text-[#FFC107]">
+            <Car className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              15. Motoristas & Gestão de Frota
+              <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-[#FFC107]/10 text-[#FFC107] border border-[#FFC107]/30">
+                Cap. 09 Padrões Soberanos
+              </span>
+            </h2>
+            <p className="text-xs text-neutral-400">
+              Onboarding, inspeções técnicas, homologação documental e auditoria de desempenho
+            </p>
+          </div>
+        </div>
+
+        {/* Global Summary */}
+        <div className="flex items-center gap-3">
+          <div className="bg-neutral-950 border border-neutral-800 px-3.5 py-1.5 rounded-xl text-center">
+            <span className="text-[10px] text-neutral-400 uppercase font-mono block">Frota Cadastrada</span>
+            <span className="text-base font-black font-mono text-white">{applications.length + drivers.length}</span>
+          </div>
+          <div className="bg-neutral-950 border border-amber-800/40 px-3.5 py-1.5 rounded-xl text-center">
+            <span className="text-[10px] text-amber-400 uppercase font-mono block">Na Fila de Homologação</span>
+            <span className="text-base font-black font-mono text-[#FFC107]">2</span>
+          </div>
+        </div>
+      </div>
+
+      {actionMessage && (
+        <div className="bg-emerald-950/80 border border-emerald-500/80 rounded-xl p-3.5 text-emerald-200 text-xs flex items-center gap-2.5 animate-in fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+          <span>{actionMessage}</span>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 border-b border-neutral-800 pb-3">
+        <button
+          onClick={() => setSelectedTab('POOL')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            selectedTab === 'POOL' ? 'bg-[#005A2B] text-white shadow' : 'bg-neutral-900 text-neutral-400 hover:text-white'
+          }`}
+        >
+          Pool Ativo ({drivers.length} Motoristas)
+        </button>
+        <button
+          onClick={() => setSelectedTab('ONBOARDING')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            selectedTab === 'ONBOARDING' ? 'bg-[#005A2B] text-white shadow' : 'bg-neutral-900 text-neutral-400 hover:text-white'
+          }`}
+        >
+          <span>Fila de Onboarding & Documentos</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-neutral-950 font-black">2</span>
+        </button>
+        <button
+          onClick={() => setSelectedTab('INSPECTIONS')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            selectedTab === 'INSPECTIONS' ? 'bg-[#005A2B] text-white shadow' : 'bg-neutral-900 text-neutral-400 hover:text-white'
+          }`}
+        >
+          Inspeções Veiculares & Segurança
+        </button>
+      </div>
+
+      {/* Onboarding / Queue View */}
+      {selectedTab === 'ONBOARDING' && (
+        <div className="space-y-4">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+            <h3 className="text-sm font-bold text-white mb-1">Candidaturas Submetidas & Verificação de Documentos</h3>
+            <p className="text-xs text-neutral-400">
+              Validação de Carta de Condução Profissional (Ligeiro/Pesado), Registo Criminal e Livrete do Veículo.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3">
+            {applications.map((app) => (
+              <div key={app.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-white bg-neutral-950 px-2 py-0.5 rounded border border-neutral-800">
+                      {app.id}
+                    </span>
+                    <strong className="text-white text-sm">{app.name}</strong>
+                    <span className="text-xs text-neutral-400 font-mono">({app.phone})</span>
+                  </div>
+                  <div className="text-xs text-neutral-400 flex items-center gap-3">
+                    <span>Veículo: <strong className="text-neutral-200">{app.vehicleModel}</strong> ({app.vehiclePlate})</span>
+                    <span>Ano: <strong className="text-neutral-200">{app.vehicleYear}</strong></span>
+                    <span>Local: <strong className="text-neutral-200">{app.city}</strong></span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase block ${
+                      app.documentStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                    }`}>
+                      Doc: {app.documentStatus}
+                    </span>
+                    <span className="text-[10px] text-neutral-500 font-mono">Submetido: {app.appliedDate}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {app.overallStatus !== 'APPROVED' ? (
+                      <>
+                        <button
+                          onClick={() => handleApprove(app.id)}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 transition-colors"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Aprovar</span>
+                        </button>
+                        <button
+                          onClick={() => handleReject(app.id)}
+                          className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-red-900/50 text-neutral-300 hover:text-red-300 text-xs transition-colors"
+                        >
+                          Rejeitar
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-400 px-3 py-1.5 rounded-lg bg-emerald-950 border border-emerald-800">
+                        Ativo na Frota
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Pool View */}
+      {selectedTab === 'POOL' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {drivers.map((drv) => (
+              <div key={drv.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                    <strong className="text-white text-sm">{drv.name}</strong>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-[#FFC107] bg-neutral-950 px-2 py-0.5 rounded border border-neutral-800">
+                    ⭐ {drv.rating.toFixed(2)} ({drv.totalTrips} viagens)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs bg-neutral-950 p-2.5 rounded-lg border border-neutral-800">
+                  <div>
+                    <span className="text-[10px] text-neutral-500 font-mono uppercase block">Veículo</span>
+                    <span className="text-neutral-200">{drv.vehicleModel}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-neutral-500 font-mono uppercase block">Matrícula</span>
+                    <span className="text-amber-400 font-mono font-bold">{drv.vehiclePlate}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-neutral-500 font-mono uppercase block">Geohash Luanda</span>
+                    <span className="text-emerald-400 font-mono font-bold">{drv.geohash}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-neutral-500 font-mono uppercase block">Status</span>
+                    <span className={`font-bold ${drv.status !== 'offline' ? 'text-emerald-300' : 'text-neutral-500'}`}>
+                      {drv.status.toUpperCase()}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Inspections View */}
+      {selectedTab === 'INSPECTIONS' && (
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <span>Critérios de Inspeção Técnica Veicular (Portaria DNV Luanda)</span>
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+            <div className="bg-neutral-950 p-3 rounded-lg border border-neutral-800">
+              <strong className="text-white block mb-1">1. Segurança Ativa</strong>
+              <p className="text-neutral-400">Pneus com sulco &gt; 1.6mm, travões ABS operacionais, cintos em todos os 5 assentos.</p>
+            </div>
+            <div className="bg-neutral-950 p-3 rounded-lg border border-neutral-800">
+              <strong className="text-white block mb-1">2. Conforto & Climatização</strong>
+              <p className="text-neutral-400">Ar condicionado obrigatório para calor de Luanda, estofos sem rasgões e higienizados.</p>
+            </div>
+            <div className="bg-neutral-950 p-3 rounded-lg border border-neutral-800">
+              <strong className="text-white block mb-1">3. Idade Máxima da Frota</strong>
+              <p className="text-neutral-400">Máximo 10 anos de fabrico (Standard) e 6 anos (Comfort/VIP) para homologação.</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -740,7 +740,7 @@ export const FounderOpsApp: React.FC = () => {
                   </div>
                   <div className="flex justify-between text-neutral-400 text-[9px]">
                     <span>{entry.entryType}</span>
-                    <span className="text-emerald-400">Mot: {formatAOA(entry.driverShareAOA)}</span>
+                    <span className="text-emerald-400">Mot: {formatAOA(entry.driverEarningsAOA)}</span>
                   </div>
                 </div>
               ))}

@@ -107,11 +107,12 @@ export interface DynamicPricingConfig {
 export interface ManagedUserCredential {
   id: string;
   name: string;
-  role: 'DRIVER' | 'OPS_ADMIN' | 'SUPPORT';
+  role: 'DRIVER' | 'OPS_ADMIN' | 'SUPPORT' | 'ADMIN' | 'SUPERADMIN';
   pin: string;
   phone: string;
   status: 'active' | 'blocked' | 'suspended';
   vehiclePlate?: string;
   blockedReason?: string;
   updatedAt: string;
+  sessionEpoch?: number;
 }

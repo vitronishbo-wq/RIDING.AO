@@ -25,6 +25,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { RollbackStrategyConsole } from './RollbackStrategyConsole';
+import { CommunicationPipelineInspector } from './CommunicationPipelineInspector';
 
 interface TopologyNode {
   id: string;
@@ -141,7 +142,7 @@ const NODES: TopologyNode[] = [
 ];
 
 export const NetworkTopologyView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'topology' | 'render_scaling' | 'rollback_strategy'>('render_scaling');
+  const [activeTab, setActiveTab] = useState<'topology' | 'render_scaling' | 'rollback_strategy' | 'pipeline_comm'>('pipeline_comm');
   const [selectedNode, setSelectedNode] = useState<TopologyNode>(NODES[4]); // API Gateway default
 
   // Horizontal Auto-Scaling Simulator State
@@ -212,24 +213,18 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: WEB_CONCURRENCY
-        value: "4"
-      - key: MAX_CONCURRENCY
-        value: "80"
-      - key: REQUEST_TIMEOUT_MS
-        value: "8000"
-      - key: DATABASE_POOL_MAX
-        value: "10"
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: riding-redis-cluster
-          property: connectionString
-
-  - type: redis
-    name: riding-redis-cluster
-    plan: standard
-    region: frankfurt`;
+      - key: PORT
+        value: "5000"
+      - key: APP_NAME
+        value: "RIDING.ao"
+      - key: CURRENCY_CODE
+        value: AOA
+      - key: RIDING_MIN_RIDE_FARE_AOA
+        value: "500"
+      - key: RIDING_DRIVER_SHARE_PERCENT
+        value: "85"
+      - key: RIDING_PLATFORM_SHARE_PERCENT
+        value: "15"`;
 
   return (
     <div className="space-y-6">
@@ -261,6 +256,18 @@ services:
         {/* Navigation Tabs */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-800">
           <button
+            onClick={() => setActiveTab('pipeline_comm')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all ${
+              activeTab === 'pipeline_comm'
+                ? 'bg-[#005A2B] text-white shadow-lg shadow-emerald-900/30 ring-1 ring-[#FFC107]'
+                : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 text-[#FFC107]" />
+            Comunicação: Frontend → Backend → Firebase
+          </button>
+
+          <button
             onClick={() => setActiveTab('render_scaling')}
             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all ${
               activeTab === 'render_scaling'
@@ -268,7 +275,7 @@ services:
                 : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
             }`}
           >
-            <TrendingUp className="w-3.5 h-3.5 text-[#FFC107]" />
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
             Cluster Auto-Scaling no Render (2 → 10 nós)
           </button>
 
@@ -280,7 +287,7 @@ services:
                 : 'bg-neutral-950 text-neutral-400 hover:text-white border border-neutral-800'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 text-sky-400" />
+            <Server className="w-3.5 h-3.5 text-sky-400" />
             Topologia Física e Nós de Rede (Cap. 8)
           </button>
 
@@ -749,6 +756,11 @@ services:
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 0: PIPELINE COMMUNICATION (FRONTEND -> BACKEND -> FIREBASE) */}
+      {activeTab === 'pipeline_comm' && (
+        <CommunicationPipelineInspector />
       )}
 
       {/* TAB 3: STRATEGIC ROLLBACK & RELEASE MANAGEMENT */}

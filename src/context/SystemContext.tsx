@@ -60,12 +60,12 @@ interface MatchingCandidate {
 }
 
 interface SystemContextType {
-  activeTab: 'shell' | 'simulator' | 'constitution' | 'matching' | 'topology' | 'database' | 'api' | 'design' | 'analytics' | 'finance' | 'gmail' | 'chat';
-  setActiveTab: (tab: SystemContextType['activeTab']) => void;
+  activeTab: MasterTab;
+  setActiveTab: (tab: MasterTab) => void;
   // SPA Routing State
   currentPath: string;
   isSpaRouteFound: boolean;
-  navigateSpaRoute: (pathOrMode: string | ShellViewMode, tab?: SystemContextType['activeTab']) => void;
+  navigateSpaRoute: (pathOrMode: string | ShellViewMode, tab?: MasterTab) => void;
   // Shell View Modes & FSM
   shellMode: ShellViewMode;
   setShellMode: (mode: ShellViewMode) => void;
@@ -164,7 +164,12 @@ interface SystemContextType {
   triggerCompensatingRefund: (
     merchantTransactionID: string,
     reason: string
-  ) => { success: boolean; compensatingEntry?: RidingLedgerEntry; message: string };
+  ) => {
+    success: boolean;
+    compensatingEntry?: RidingLedgerEntry;
+    message: string;
+    refundChannel: 'APPYPAY_GPO_GATEWAY' | 'RIDING_INTERNAL_WALLET_COMPENSATION';
+  };
   runAppyPayReconciliation: () => AppyPayReconciliationReport;
   enqueueInternalRetryJob: (merchantTransactionID: string, action: InternalRetryJob['action']) => InternalRetryJob;
   // Shamir 2-of-3 Break-Glass Recovery
@@ -267,11 +272,13 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       'loc_talatona': { id: 'loc_talatona', name: 'Talatona Shopping', neighborhood: 'Talatona', geohash: 'kr78pp', lat: -8.9142, lng: 13.1852 }
     },
     settings: {
-      commissionRate: 0.15,
-      baseFareAOA: 500,
-      perKmFareAOA: 250,
-      maxSearchRadiusKm: 5.0,
-      demoModeEnabled: true
+      global: {
+        commissionRate: 0.15,
+        baseFareAOA: 500,
+        perKmFareAOA: 250,
+        maxSearchRadiusKm: 5.0,
+        demoModeEnabled: true
+      }
     }
   });
 
@@ -457,7 +464,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       totalTripsCount: Math.max(1, pendingCashTrips.length),
       totalDeclaredCashAOA: totalCashAOA,
       totalPlatformCommissionAOA: totalPlatformFeeAOA,
-      auditorId: `${currentIdentity.name} (${currentIdentity.role})`,
+      auditorId: `${currentIdentity.name} (${currentIdentity.badgeLabel || currentIdentity.type})`,
       status: 'AUDITED_AND_POSTED_TO_LEDGER'
     };
 
@@ -1158,7 +1165,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // 1. Central Server Authority Validation of Trajectory & Odometry
     // Enforce 500 Kz minimum floor & validate distance sanity
     const officialDistanceKm = Math.max(1.0, activeTrip.distanceKm);
-    const calculatedBase = 500 + officialDistanceKm * pricingConfig.perKmPriceAOA * activeTrip.category.multiplier;
+    const calculatedBase = 500 + officialDistanceKm * pricingConfig.perKmFareAOA * activeTrip.category.multiplier;
     const officialPriceAOA = Math.max(500, Math.round(calculatedBase));
     const isFloorEnforced = officialPriceAOA <= 500;
 
@@ -1368,23 +1375,49 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const submitDialpadCode = (code: string): boolean => {
     const clean = code.trim();
-    // Master trigger code (*#7668#)
-    if (clean === '*#7668#') {
+
+    // 1. Ultra-simplified 6-digit Master PIN (852456) or active OPS_ADMIN credential
+    const matchingAdmin = managedCredentials.find(
+      (c) => c.role === 'OPS_ADMIN' && c.status === 'active' && c.pin === clean
+    );
+    if (clean === '852456' || matchingAdmin) {
       setTriggerDialpadOpen(false);
-      setMasterAuthModalOpen(true);
+      authenticateMaster('firebase_auth');
       emitAnalyticsEvent('app_opened', {
-        action: 'master_discovery_trigger_entered',
-        codeTrigger: '*#7668#',
-        status: 'prompting_firebase_auth_challenge'
+        action: 'master_pin_unlocked',
+        method: 'pin_6_digit',
+        status: 'granted_direct'
       });
       return true;
     }
-    // Driver direct entry or driver code (*#1357# or 135790)
-    if (clean === '*#1357#' || clean === '135790') {
+
+    // 2. Legacy challenge trigger (*#7668#)
+    if (clean === '*#7668#') {
+      setTriggerDialpadOpen(false);
+      setMasterAuthModalOpen(true);
+      return true;
+    }
+
+    // 3. Direct Driver 6-digit PIN
+    const matchingDriver = managedCredentials.find(
+      (c) => c.role === 'DRIVER' && c.pin === clean
+    );
+    if (matchingDriver) {
+      const res = authenticateDriver(clean, false);
+      if (res.success) {
+        setTriggerDialpadOpen(false);
+        return true;
+      }
+      return false;
+    }
+
+    // 4. Legacy driver modal trigger (*#1357#)
+    if (clean === '*#1357#') {
       setTriggerDialpadOpen(false);
       setDriverAuthModalOpen(true);
       return true;
     }
+
     return false;
   };
 

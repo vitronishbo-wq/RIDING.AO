@@ -482,6 +482,8 @@ export interface UserIdentityProfile {
   defaultPermissions: AppPermission[];
   description: string;
   sessionEpoch?: number;
+  badgeLabel?: string;
+  role?: UserRole;
 }
 
 export interface OfflineSyncEvent {

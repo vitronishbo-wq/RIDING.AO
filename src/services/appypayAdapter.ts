@@ -68,10 +68,10 @@ export class AppyPayGatewayAdapter {
 
   constructor(config?: Partial<AppyPayConfig>) {
     this.config = {
-      baseUrl: config?.baseUrl || 'https://api.appypay.ao/v1',
-      clientId: config?.clientId || 'SEC_VAULT_APPYPAY_CLIENT_ID',
-      clientSecret: config?.clientSecret || 'SEC_VAULT_APPYPAY_SECRET',
-      webhookSecret: config?.webhookSecret || 'SEC_VAULT_APPYPAY_WH_SECRET',
+      baseUrl: config?.baseUrl || 'https://cash-only.riding.ao.local',
+      clientId: config?.clientId || 'CASH_ONLY_SANDBOX',
+      clientSecret: config?.clientSecret || 'DISABLED_CASH_MODE',
+      webhookSecret: config?.webhookSecret || 'DISABLED_CASH_MODE',
       environment: config?.environment || 'sandbox'
     };
   }

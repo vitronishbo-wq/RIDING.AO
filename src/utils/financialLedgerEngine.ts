@@ -46,10 +46,9 @@ import { appyPayAdapter } from '../services/appypayAdapter';
 // 1. SECURE SERVER VAULT (Client_ID e Client_Secret ISOLADOS)
 // =============================================================
 class SecureServerCredentialVault {
-  // [AppyPay Confirmado]: Credenciais residem exclusivamente no backend/servidor
+  // Operação atual em dinheiro (cash-only); credenciais de gateway externo desativadas
   private static instance: SecureServerCredentialVault;
-  private readonly appyPayClientId: string = 'SEC_VAULT_APPYPAY_CLIENT_ID_PROD_2026';
-  private readonly appyPayClientSecret: string = 'SEC_VAULT_APPYPAY_SECRET_HASH_ED25519_KEY';
+  private readonly cashModeActive: boolean = true;
 
   private constructor() {}
 

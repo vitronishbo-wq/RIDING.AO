@@ -8,11 +8,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { SystemProvider, useSystem } from './context/SystemContext';
 import { PublicPassengerPortal } from './components/public/PublicPassengerPortal';
 import { DriverSinglePhoneView } from './components/driver/DriverSinglePhoneView';
 import { SpaNotFoundFallback } from './components/common/SpaNotFoundFallback';
+import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
+import { MasterTab } from './utils/spaRouter';
+import { ShieldCheck, Zap, LogOut, PanelLeft, Lock, GitBranch } from 'lucide-react';
 
 // Lightweight fallback for fast loading on slow connections
 const ViewFallbackLoader: React.FC<{ label?: string }> = ({ label = 'Carregando módulo...' }) => (
@@ -23,7 +26,7 @@ const ViewFallbackLoader: React.FC<{ label?: string }> = ({ label = 'Carregando 
 );
 
 // Code-splitting heavy Master Ecosystem Views (Loaded on demand to preserve bandwidth & RAM)
-const Header = lazy(() => import('./components/Header').then(m => ({ default: m.Header })));
+const VsCodeMasterSidebar = lazy(() => import('./components/master/VsCodeMasterSidebar').then(m => ({ default: m.VsCodeMasterSidebar })));
 const UnifiedShellExperience = lazy(() => import('./components/shell/UnifiedShellExperience').then(m => ({ default: m.UnifiedShellExperience })));
 const DualAppSimulator = lazy(() => import('./components/simulator/DualAppSimulator').then(m => ({ default: m.DualAppSimulator })));
 const ConstitutionReader = lazy(() => import('./components/constitution/ConstitutionReader').then(m => ({ default: m.ConstitutionReader })));
@@ -36,6 +39,12 @@ const GoogleChatWorkspacePanel = lazy(() => import('./components/chat/GoogleChat
 const ApiSandbox = lazy(() => import('./components/api/ApiSandbox').then(m => ({ default: m.ApiSandbox })));
 const DesignSystemShowcase = lazy(() => import('./components/design/DesignSystemShowcase').then(m => ({ default: m.DesignSystemShowcase })));
 const AnalyticsEventStream = lazy(() => import('./components/analytics/AnalyticsEventStream').then(m => ({ default: m.AnalyticsEventStream })));
+const IntegrationTestRunner = lazy(() => import('./components/testing/IntegrationTestRunner').then(m => ({ default: m.IntegrationTestRunner })));
+const OperationsControlCenter = lazy(() => import('./components/operations/OperationsControlCenter').then(m => ({ default: m.OperationsControlCenter })));
+const DriverFleetManagement = lazy(() => import('./components/fleet/DriverFleetManagement').then(m => ({ default: m.DriverFleetManagement })));
+const SecurityAntiFraudPanel = lazy(() => import('./components/security/SecurityAntiFraudPanel').then(m => ({ default: m.SecurityAntiFraudPanel })));
+const SreObservabilityDashboard = lazy(() => import('./components/sre/SreObservabilityDashboard').then(m => ({ default: m.SreObservabilityDashboard })));
+const CicdEnvironmentsPanel = lazy(() => import('./components/cicd/CicdEnvironmentsPanel').then(m => ({ default: m.CicdEnvironmentsPanel })));
 
 // Code-splitting security and admin authentication modals
 const SecretDialpadModal = lazy(() => import('./components/public/SecretDialpadModal').then(m => ({ default: m.SecretDialpadModal })));
@@ -43,8 +52,63 @@ const MasterAuthModal = lazy(() => import('./components/master/MasterAuthModal')
 const ShamirBreakglassModal = lazy(() => import('./components/master/ShamirBreakglassModal').then(m => ({ default: m.ShamirBreakglassModal })));
 const DriverAuthModal = lazy(() => import('./components/driver/DriverAuthModal').then(m => ({ default: m.DriverAuthModal })));
 
+const MODULE_BREADCRUMBS: Record<MasterTab, { domain: string; file: string }> = {
+  shell: { domain: '01. CORE & DESPACHO', file: '1_v2_unified_shell_rbac.tsx' },
+  simulator: { domain: '01. CORE & DESPACHO', file: '2_simulador_dual_flutter.tsx' },
+  constitution: { domain: '03. FINANÇAS & GOVERNANÇA', file: '3_constituicao_frozen_15_caps.md' },
+  matching: { domain: '01. CORE & DESPACHO', file: '4_motor_matching_kring.ts' },
+  topology: { domain: '04. INFRAESTRUTURA & DADOS', file: '5_topologia_rede_cluster.tsx' },
+  database: { domain: '04. INFRAESTRUTURA & DADOS', file: '6_bancos_dados_firestore_sql.sql' },
+  finance: { domain: '03. FINANÇAS & GOVERNANÇA', file: '7_cadeia_financeira_appypay.ts' },
+  gmail: { domain: '08. WORKSPACE & FERRAMENTAS', file: '8_gmail_recibos_workspace.tsx' },
+  chat: { domain: '08. WORKSPACE & FERRAMENTAS', file: '9_google_chat_frota.tsx' },
+  tests: { domain: '08. WORKSPACE & FERRAMENTAS', file: '10_testes_integracao_8_suites.spec.ts' },
+  api: { domain: '08. WORKSPACE & FERRAMENTAS', file: '11_apis_payloads_sandbox.json' },
+  design: { domain: '08. WORKSPACE & FERRAMENTAS', file: '12_design_system_riding.tsx' },
+  analytics: { domain: '06. OBSERVABILIDADE & SRE', file: '13_eventos_auditoria_stream.log' },
+  operations: { domain: '02. OPERAÇÕES EM TEMPO REAL', file: '14_central_viagens_despacho.tsx' },
+  fleet: { domain: '02. OPERAÇÕES EM TEMPO REAL', file: '15_motoristas_frota_onboarding.tsx' },
+  security: { domain: '05. SEGURANÇA & ANTI-FRAUDE', file: '16_seguranca_antifraude_shamir.tsx' },
+  sre: { domain: '06. OBSERVABILIDADE & SRE', file: '17_observabilidade_sre_luanda.tsx' },
+  cicd: { domain: '07. CI/CD & AMBIENTES', file: '18_cicd_ai_studio_github_render_firebase.yaml' }
+};
+
 const AppContent: React.FC = () => {
-  const { shellMode, activeTab, isSpaRouteFound, currentPath, navigateSpaRoute } = useSystem();
+  const {
+    shellMode,
+    activeTab,
+    isSpaRouteFound,
+    currentPath,
+    navigateSpaRoute,
+    lastMatchingLatencyMs,
+    lockAndReturnToPublic,
+    terminateEscalationSession,
+    setActiveTab,
+    triggerDialpadOpen,
+    setTriggerDialpadOpen
+  } = useSystem();
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    const handleShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'k') {
+        if (shellMode !== 'master_ecosystem') {
+          e.preventDefault();
+          setTriggerDialpadOpen(!triggerDialpadOpen);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [shellMode, triggerDialpadOpen, setTriggerDialpadOpen]);
+
+  const crumb = MODULE_BREADCRUMBS[activeTab] || MODULE_BREADCRUMBS.shell;
+
+  const handleExitMaster = () => {
+    terminateEscalationSession('Encerramento via Topbar VS Code');
+    lockAndReturnToPublic();
+    setActiveTab('simulator');
+  };
 
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-[#005A2B] selection:text-white">
@@ -58,7 +122,7 @@ const AppContent: React.FC = () => {
         </main>
       ) : (
         <>
-          {/* 1. MODO PÚBLICO: Apenas a tela limpa smartphone style do passageiro */}
+          {/* 1. MODO PÚBLICO: Apenas a tela limpa smartphone style do passageiro (100% INTOCADO) */}
           {shellMode === 'public_passenger' && (
             <main className="flex-1 flex flex-col justify-center items-center">
               <PublicPassengerPortal />
@@ -72,32 +136,100 @@ const AppContent: React.FC = () => {
             </main>
           )}
 
-          {/* 3. MODO MASTER/FOUNDER: Bancada administrativa completa */}
+          {/* 3. MODO MASTER/FOUNDER: Workspace Operacional estilo VS Code (Sidebar Pai-Filho-Neto + Centro 100% Limpo) */}
           {shellMode === 'master_ecosystem' && (
-            <Suspense fallback={<ViewFallbackLoader label="Carregando Console Administrativo RIDING.ao..." />}>
-              {/* Header Oficial com Brand, SLA, Abas e Botão de Sair/Bloquear */}
-              <Header />
+            <Suspense fallback={<ViewFallbackLoader label="Carregando Console Enterprise RIDING.ao..." />}>
+              <div className="min-h-screen flex bg-[#141414]">
+                {/* Barra Lateral Esquerda Recolhível Estilo VS Code */}
+                <VsCodeMasterSidebar
+                  isOpen={isSidebarOpen}
+                  onToggle={() => setIsSidebarOpen(prev => !prev)}
+                />
 
-              {/* Container Central da Bancada de Trabalho */}
-              <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
-                {activeTab === 'shell' && <UnifiedShellExperience />}
-                {activeTab === 'simulator' && <DualAppSimulator />}
-                {activeTab === 'constitution' && <ConstitutionReader />}
-                {activeTab === 'matching' && <MatchingEngineVisualizer />}
-                {activeTab === 'topology' && <NetworkTopologyView />}
-                {activeTab === 'database' && <SchemaInspector />}
-                {activeTab === 'finance' && <FinancialLedgerVisualizer />}
-                {activeTab === 'gmail' && <GmailWorkspacePanel />}
-                {activeTab === 'chat' && <GoogleChatWorkspacePanel />}
-                {activeTab === 'api' && <ApiSandbox />}
-                {activeTab === 'design' && <DesignSystemShowcase />}
-                {activeTab === 'analytics' && <AnalyticsEventStream />}
-              </main>
+                {/* Área Central 100% Limpa e Adaptativa */}
+                <div
+                  className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200 ${
+                    isSidebarOpen ? 'pl-80' : 'pl-12'
+                  }`}
+                >
+                  {/* Barra Superior Discreta Estilo Editor Tab / Breadcrumb */}
+                  <header className="h-10 bg-[#181818] border-b border-[#2B2B2B] px-4 flex items-center justify-between text-xs sticky top-0 z-30">
+                    <div className="flex items-center gap-2 min-w-0 font-mono">
+                      <button
+                        onClick={() => setIsSidebarOpen(prev => !prev)}
+                        className="p-1 rounded hover:bg-neutral-800 text-neutral-400 hover:text-white transition-colors"
+                        title={isSidebarOpen ? 'Recolher Explorador' : 'Expandir Explorador'}
+                      >
+                        <PanelLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="text-neutral-500 hidden sm:inline">{crumb.domain}</span>
+                      <span className="text-neutral-600 hidden sm:inline">/</span>
+                      <span className="text-emerald-400 font-semibold truncate">{crumb.file}</span>
+                    </div>
 
-              {/* Rodapé Oficial Master */}
-              <footer className="border-t border-neutral-800/80 bg-neutral-900/50 py-4 text-center text-xs text-neutral-400">
-                <p>RIDING.ao • Sistema de Mobilidade de Angola • Sessão Master Administrativa Ativa</p>
-              </footer>
+                    <div className="flex items-center gap-3">
+                      <span className="hidden md:flex items-center gap-1.5 text-[11px] font-mono text-neutral-400">
+                        <Zap className="w-3 h-3 text-[#FFC107]" />
+                        <span>SLA: <strong className="text-emerald-400">{lastMatchingLatencyMs}ms</strong></span>
+                      </span>
+
+                      <button
+                        onClick={handleExitMaster}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-red-950/70 hover:bg-red-700 border border-red-800/80 text-red-200 text-[11px] font-semibold transition-colors"
+                        title="Encerrar sessão administrativa e retornar ao Portal Público"
+                      >
+                        <LogOut className="w-3 h-3" />
+                        <span className="hidden sm:inline">Sair p/ Público</span>
+                      </button>
+                    </div>
+                  </header>
+
+                  {/* Canvas Central 100% Limpo */}
+                  <main className="flex-1 w-full max-w-[1440px] mx-auto px-5 py-6">
+                    {activeTab === 'shell' && <UnifiedShellExperience />}
+                    {activeTab === 'simulator' && <DualAppSimulator />}
+                    {activeTab === 'constitution' && <ConstitutionReader />}
+                    {activeTab === 'matching' && <MatchingEngineVisualizer />}
+                    {activeTab === 'topology' && <NetworkTopologyView />}
+                    {activeTab === 'database' && <SchemaInspector />}
+                    {activeTab === 'finance' && <FinancialLedgerVisualizer />}
+                    {activeTab === 'gmail' && <GmailWorkspacePanel />}
+                    {activeTab === 'chat' && <GoogleChatWorkspacePanel />}
+                    {activeTab === 'tests' && <IntegrationTestRunner />}
+                    {activeTab === 'api' && <ApiSandbox />}
+                    {activeTab === 'design' && <DesignSystemShowcase />}
+                    {activeTab === 'analytics' && <AnalyticsEventStream />}
+                    {activeTab === 'operations' && <OperationsControlCenter />}
+                    {activeTab === 'fleet' && <DriverFleetManagement />}
+                    {activeTab === 'security' && <SecurityAntiFraudPanel />}
+                    {activeTab === 'sre' && <SreObservabilityDashboard />}
+                    {activeTab === 'cicd' && <CicdEnvironmentsPanel />}
+                  </main>
+
+                  {/* Barra de Status Inferior Estilo VS Code */}
+                  <footer className="h-6 bg-[#005A2B] text-white px-3 flex items-center justify-between text-[10px] font-mono select-none">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center gap-1 font-bold text-[#FFC107]">
+                        <GitBranch className="w-3 h-3" />
+                        main • AI Studio → GitHub → Render + Firebase
+                      </span>
+                      <span className="hidden sm:inline text-emerald-100">
+                        18 Módulos Enterprise Ativos
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-emerald-100">
+                      <span className="flex items-center gap-1">
+                        <Lock className="w-2.5 h-2.5 text-[#FFC107]" />
+                        HTTPS & Zero-Client-Write
+                      </span>
+                      <span className="hidden md:flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-[#FFC107]" />
+                        FROZEN v1.0 • Luanda (AOA)
+                      </span>
+                    </div>
+                  </footer>
+                </div>
+              </div>
             </Suspense>
           )}
         </>
@@ -116,9 +248,11 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <SystemProvider>
-      <AppContent />
-    </SystemProvider>
+    <GlobalErrorBoundary fallbackTitle="Ocorreu um Erro no Sistema RIDING.ao">
+      <SystemProvider>
+        <AppContent />
+      </SystemProvider>
+    </GlobalErrorBoundary>
   );
 }
 
