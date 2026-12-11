@@ -10,6 +10,7 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
 import { initializeFirestore, getFirestore, Firestore, doc, getDocFromServer } from 'firebase/firestore';
+import { getStorage, FirebaseStorage } from 'firebase/storage';
 import defaultFirebaseConfig from '../../firebase-applet-config.json';
 import { clientEnv } from '../config/clientEnv';
 
@@ -57,8 +58,9 @@ function createFirestoreInstance(): Firestore {
 
 export const db: Firestore = createFirestoreInstance();
 
-// Initialize Auth
+// Initialize Auth & Storage
 export const auth: Auth = getAuth(app);
+export const storage: FirebaseStorage = getStorage(app);
 
 // -------------------------------------------------------------
 // FIRESTORE ERROR HANDLING PROTOCOL

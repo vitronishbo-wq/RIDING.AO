@@ -34,7 +34,6 @@ service cloud.firestore {
         request.auth.token.email.lower() == 'silajunho@gmail.com';
     }
 
-    // SUPER_ADMIN: Strictly verified silajunho@gmail.com (Custom Claim or /admins/{uid})
     function isSuperAdmin() {
       return isSuperAdminEmail() && (
         request.auth.token.role == 'SUPER_ADMIN' ||
@@ -63,10 +62,9 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // CAMADA 1: DADOS CRÍTICOS & FINANCEIROS (ACID SOVEREIGN LEDGER & PAYMENTS)
+    // CAMADA 1: DADOS CRÍTICOS & FINANCEIROS
     // =========================================================================
 
-    // 1.1 Transações Financeiras
     match /transactions/{transactionId} {
       allow get: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -82,10 +80,9 @@ service cloud.firestore {
           resource.data.passengerId == request.auth.uid
         )
       );
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.2 Pagamentos Gerais
     match /payments/{paymentId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -93,82 +90,77 @@ service cloud.firestore {
           resource.data.driverId == request.auth.uid
         )
       );
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.3 Intenções de Pagamento
     match /payment_intents/{intentId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && resource.data.passengerId == request.auth.uid
       );
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.4 Entradas de Ledger de Partida Dobrada e Split 85/15
     match /riding_ledger_entries/{entryId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && resource.data.driverId == request.auth.uid
       );
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.5 Ledger Imutável e Livro-Razão Central
     match /ledger/{entryId} {
       allow read: if isSuperAdmin();
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
     match /sovereign_ledger/{entryId} {
       allow read: if isSuperAdmin();
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.6 Contas de Liquidação e Carteiras Isoladas dos Motoristas
     match /driver_payment_accounts/{driverId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
       allow list: if isSuperAdmin();
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
     match /driver_wallets/{driverId} {
-      allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
+      allow get: if isSuperAdmin() || isOwner(driverId);
       allow list: if isSuperAdmin();
-      allow create: if isSuperAdmin() &&
+      allow create: if (isSuperAdmin() || isOwner(driverId)) &&
         isValidId(driverId) &&
         incoming().driverId == driverId &&
         incoming().balanceAOA == 0 &&
         incoming().currency == 'AOA';
-      allow update, delete: if false; // Saldo financeiro só é atualizado pelo servidor
+      allow update, delete: if false;
     }
 
     match /wallets/{walletId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(walletId);
       allow list: if isSuperAdmin();
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
-    // 1.7 Liquidações & Payouts Bancários
     match /payouts/{payoutId} {
       allow read: if isSuperAdmin() || (isVerifiedAuth() && resource.data.driverId == request.auth.uid);
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
     match /driver_payouts/{payoutId} {
       allow read: if isSuperAdmin() || (isVerifiedAuth() && resource.data.driverId == request.auth.uid);
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
     match /settlements/{settlementId} {
       allow read: if isSuperAdmin();
-      allow write: if false; // Zero Client Direct Write
+      allow write: if false;
     }
 
     // =========================================================================
-    // CAMADA 2: SEGURANÇA SUPER ADMIN, BREAK-GLASS & AUDITORIA
+    // CAMADA 2: SEGURANÇA SUPER ADMIN & AUDITORIA
     // =========================================================================
 
     match /master_keys/{keyId} {
-      allow read, write: if false; // 100% Bloqueado no cliente
+      allow read, write: if false;
     }
 
     match /breakglass_events/{eventId} {
@@ -186,7 +178,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Registro oficial do SUPER_ADMIN (estritamente silajunho@gmail.com verificado)
     match /admins/{adminId} {
       allow get: if (isSuperAdmin() || (isSuperAdminEmail() && request.auth.uid == adminId)) && isValidId(adminId);
       allow list: if isSuperAdmin();
@@ -201,7 +192,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // CAMADA 3: DADOS PÚBLICOS & CATÁLOGO (Zero PII, Somente Leitura)
+    // CAMADA 3: DADOS PÚBLICOS & PARTILHA "VIAJA COMIGO" (ZERO PII SENSÍVEL)
     // =========================================================================
 
     match /locations/{locationId} {
@@ -244,17 +235,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Partilha "Viaja Comigo" via WhatsApp (get por ID único, sem listagem pública)
+    match /live_shares/{shareId} {
+      allow get: if isValidId(shareId) && shareId.size() >= 8;
+      allow list: if false;
+      allow create, update: if isValidId(shareId) &&
+        shareId.size() >= 8 &&
+        incoming().keys().hasOnly([
+          'shareId', 'originName', 'destinationName', 'driverName',
+          'driverVerified', 'driverVoiceUrl', 'vehicleModel', 'plateNumber',
+          'lat', 'lng', 'status', 'fareAOA', 'createdAt', 'updatedAt'
+        ]);
+      allow delete: if isSuperAdmin();
+    }
+
     // =========================================================================
-    // CAMADA 4: DADOS OPERACIONAIS ISOLADOS (ABAC + VERIFICAÇÃO DE E-MAIL)
+    // CAMADA 4: DADOS OPERACIONAIS & ONBOARDING PROGRESSIVO EM 4 ETAPAS
     // =========================================================================
 
-    // 4.1 Perfis de Usuários (Isolados por UID; apenas Super Admin pode listar)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isSuperAdmin() || isOwner(userId));
       allow list: if isSuperAdmin();
       allow create: if isValidId(userId) && (
         (isSuperAdmin() && incoming().role == 'DRIVER') ||
         (isSuperAdminEmail() && isOwner(userId) && incoming().role == 'SUPER_ADMIN') ||
+        (
+          isOwner(userId) &&
+          incoming().role == 'DRIVER' &&
+          incoming().emailVerified == false &&
+          !incoming().keys().hasAny(['isAdmin', 'isMaster', 'isSuperAdmin', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'rating'])
+        ) ||
         (isOwner(userId) && !incoming().keys().hasAny(['role', 'isAdmin', 'isMaster', 'isSuperAdmin', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'rating']))
       );
       allow update: if isValidId(userId) && (
@@ -264,26 +274,53 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 4.2 Perfis de Motoristas (Isolamento Estrito: cada motorista vê APENAS o próprio perfil)
+    // Perfis de Motoristas com Suporte ao Funil Progressivo (Steps 1-4) + Isolamento Estrito
     match /drivers/{driverId} {
-      allow get: if isValidId(driverId) && (isSuperAdmin() || isVerifiedOwner(driverId));
+      allow get: if isValidId(driverId) && (isSuperAdmin() || isOwner(driverId));
       allow list: if isSuperAdmin() || (isVerifiedAuth() && resource.data.uid == request.auth.uid);
-      allow create: if isSuperAdmin() &&
-        isValidId(driverId) &&
-        incoming().uid == driverId &&
-        incoming().keys().hasAll(['uid', 'name', 'email', 'status']);
+      allow create: if isValidId(driverId) && (
+        (
+          isSuperAdmin() &&
+          incoming().uid == driverId &&
+          incoming().keys().hasAll(['uid', 'name', 'email', 'status'])
+        ) ||
+        (
+          isOwner(driverId) &&
+          incoming().uid == request.auth.uid &&
+          incoming().id == request.auth.uid &&
+          incoming().verified == false &&
+          incoming().docsSubmitted == false &&
+          incoming().onboardingStep == 1 &&
+          incoming().completedTrips == 0 &&
+          incoming().walletBalanceAOA == 0 &&
+          incoming().status == 'offline' &&
+          !incoming().keys().hasAny(['role', 'isAdmin', 'isSuperAdmin', 'isMaster'])
+        )
+      );
       allow update: if isValidId(driverId) && (
         isSuperAdmin() ||
         (
-          isVerifiedOwner(driverId) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'geohash', 'status', 'updatedAt', 'heading', 'speed', 'batteryLevel']) &&
-          !incoming().diff(existing()).affectedKeys().hasAny(['uid', 'email', 'rating', 'completedTrips', 'walletBalanceAOA', 'commissionRate', 'verified', 'plateNumber', 'name', 'phone', 'vehicleModel', 'accountStatus'])
+          isOwner(driverId) &&
+          request.auth.token.email_verified == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lat', 'lng', 'geohash', 'status', 'updatedAt', 'heading', 'speed', 'batteryLevel',
+            'emailVerified', 'onboardingStep', 'vehicleModel', 'plateNumber',
+            'licenseNumber', 'address', 'phone', 'phoneConfirmed',
+            'docsSubmitted', 'docUrls', 'welcomeAudioUrl', 'completedTrips'
+          ]) &&
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'uid', 'id', 'email', 'verified', 'walletBalanceAOA',
+            'commissionRate', 'rating', 'accountStatus', 'role', 'isAdmin', 'isSuperAdmin'
+          ]) &&
+          (
+            !incoming().diff(existing()).affectedKeys().hasAny(['completedTrips']) ||
+            (incoming().completedTrips is int && incoming().completedTrips == existing().completedTrips + 1)
+          )
         )
       );
       allow delete: if isSuperAdmin();
     }
 
-    // 4.3 Telemetria Veicular e GPS (Isolada por motorista)
     match /driver_telemetry/{driverId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
       allow list: if isSuperAdmin();
@@ -292,7 +329,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 4.4 Localizações Ativas de Motoristas (Isolada por motorista / Super Admin)
     match /driver_locations/{driverId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
       allow list: if isSuperAdmin();
@@ -301,7 +337,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 4.5 Status de Disponibilidade (Isolado por motorista / Super Admin)
     match /drivers_online/{driverId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
       allow list: if isSuperAdmin();
@@ -310,7 +345,6 @@ service cloud.firestore {
       allow delete: if isVerifiedOwner(driverId) || isSuperAdmin();
     }
 
-    // 4.6 Solicitações Ativas de Corrida
     match /trip_requests/{requestId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -330,7 +364,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 4.7 Corridas (Isoladas por driverId / passengerId; Super Admin lê todas)
     match /rides/{rideId} {
       allow get: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -357,7 +390,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 4.8 Corridas Ativas em Tempo Real
     match /active_trips/{tripId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -373,14 +405,12 @@ service cloud.firestore {
       );
     }
 
-    // 4.9 Presença e Heartbeat
     match /presence/{userId} {
       allow get: if isSuperAdmin() || isVerifiedOwner(userId);
       allow list: if isSuperAdmin();
       allow write: if isVerifiedOwner(userId);
     }
 
-    // 4.10 Mensagens de Chat da Corrida (Imutáveis)
     match /chat_messages/{messageId} {
       allow read: if isSuperAdmin() || (
         isVerifiedAuth() && (
@@ -392,7 +422,6 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 4.11 Cadastro de Veículos (Isolado por motorista / Super Admin)
     match /vehicles/{vehicleId} {
       allow read: if isSuperAdmin() || (isVerifiedAuth() && resource.data.driverId == request.auth.uid);
       allow update: if isSuperAdmin() || (

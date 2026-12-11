@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Documentos privados do motorista (Livrete, BI, Carta de Condução)
+    // Apenas o próprio motorista (e-mail verificado) envia e apenas ele ou Super Admin lê
+    match /driver_docs/{driverId}/{fileName} {
+      allow read: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.uid == driverId ||
+          (request.auth.token.email != null && request.auth.token.email.lower() == 'silajunho@gmail.com')
+        );
+      allow write: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == driverId &&
+        request.resource.size < 3 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*|application/pdf');
+    }
+
+    // Áudio de boas-vindas de 4 segundos do motorista (leitura pública para passageiro ouvir antes do embarque)
+    match /driver_voices/{driverId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == driverId &&
+        request.resource.size < 600 * 1024 &&
+        request.resource.contentType.matches('audio/.*');
+    }
+  }
+}

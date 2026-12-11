@@ -3,25 +3,32 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSystem } from '../../context/SystemContext';
-import { registerDriverAccountBySuperAdmin } from '../../services/authService';
-import { 
-  Users, 
-  Car, 
-  FileCheck2, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  ShieldCheck, 
-  Search, 
-  Filter, 
+import {
+  approveDriverVerificationBySuperAdmin,
+  AuthenticatedDriverProfile,
+  registerDriverAccountBySuperAdmin,
+  subscribeToSuperAdminDriversList
+} from '../../services/authService';
+import {
+  Users,
+  Car,
+  FileCheck2,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  ShieldCheck,
+  Search,
+  Filter,
   ExternalLink,
   Award,
   AlertTriangle,
   FileText,
   UserPlus,
-  Mail
+  Mail,
+  Volume2,
+  X
 } from 'lucide-react';
 
 interface DriverApplication {
@@ -42,11 +49,16 @@ interface DriverApplication {
 }
 
 export const DriverFleetManagement: React.FC = () => {
-  const { drivers } = useSystem();
+  const { drivers, resolvedAuthRole } = useSystem();
   const [selectedTab, setSelectedTab] = useState<'POOL' | 'ONBOARDING' | 'INSPECTIONS' | 'REGISTER_AUTH'>('POOL');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Real Firestore drivers registered via Progressive Onboarding or Super Admin
+  const [liveDrivers, setLiveDrivers] = useState<AuthenticatedDriverProfile[]>([]);
+  const [approvingUid, setApprovingUid] = useState<string | null>(null);
+  const [docPreview, setDocPreview] = useState<{ title: string; url: string } | null>(null);
 
   // Firebase Auth Driver Registration Form State
   const [drvName, setDrvName] = useState('');
@@ -56,6 +68,14 @@ export const DriverFleetManagement: React.FC = () => {
   const [drvVehicleModel, setDrvVehicleModel] = useState('');
   const [drvVehiclePlate, setDrvVehiclePlate] = useState('');
   const [isRegisteringDriver, setIsRegisteringDriver] = useState(false);
+
+  useEffect(() => {
+    if (resolvedAuthRole !== 'SUPER_ADMIN') return;
+    const unsub = subscribeToSuperAdminDriversList((list) => {
+      setLiveDrivers(list);
+    });
+    return () => unsub();
+  }, [resolvedAuthRole]);
 
   const [applications, setApplications] = useState<DriverApplication[]>([
     {
@@ -120,6 +140,22 @@ export const DriverFleetManagement: React.FC = () => {
     setTimeout(() => setActionMessage(null), 4000);
   };
 
+  const handleApproveFirestoreDriver = async (driver: AuthenticatedDriverProfile) => {
+    if (approvingUid) return;
+    setActionError(null);
+    setActionMessage(null);
+    setApprovingUid(driver.uid);
+    try {
+      await approveDriverVerificationBySuperAdmin(driver.uid);
+      setActionMessage(`Selo Verificado ativado para ${driver.name} (verified: true).`);
+      setTimeout(() => setActionMessage(null), 4000);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Erro ao ativar selo verificado.');
+    } finally {
+      setApprovingUid(null);
+    }
+  };
+
   const handleRegisterFirebaseDriver = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isRegisteringDriver) return;
@@ -182,7 +218,10 @@ export const DriverFleetManagement: React.FC = () => {
           </div>
           <div className="bg-neutral-950 border border-amber-800/40 px-3.5 py-1.5 rounded-xl text-center">
             <span className="text-[10px] text-amber-400 uppercase font-mono block">Na Fila de Homologação</span>
-            <span className="text-base font-black font-mono text-[#FFC107]">2</span>
+            <span className="text-base font-black font-mono text-[#FFC107]">
+              {applications.filter((a) => a.overallStatus === 'IN_QUEUE').length +
+                liveDrivers.filter((d) => !d.verified).length}
+            </span>
           </div>
         </div>
       </div>
@@ -227,7 +266,10 @@ export const DriverFleetManagement: React.FC = () => {
           }`}
         >
           <span>Fila de Onboarding & Documentos</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-neutral-950 font-black">2</span>
+          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-neutral-950 font-black">
+            {applications.filter((a) => a.overallStatus === 'IN_QUEUE').length +
+              liveDrivers.filter((d) => !d.verified).length}
+          </span>
         </button>
         <button
           onClick={() => setSelectedTab('INSPECTIONS')}
@@ -348,6 +390,115 @@ export const DriverFleetManagement: React.FC = () => {
       {/* Onboarding / Queue View */}
       {selectedTab === 'ONBOARDING' && (
         <div className="space-y-4">
+          {/* Real Firestore Progressive Onboarding Drivers */}
+          {liveDrivers.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="bg-neutral-900 border border-emerald-500/30 rounded-xl p-4">
+                <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Motoristas Reais — Funil Progressivo (Firestore)</span>
+                </h3>
+                <p className="text-xs text-neutral-400">
+                  Revise documentos submetidos (Livrete, BI, Carta) e ative o selo Verificado com 1 clique.
+                </p>
+              </div>
+
+              {liveDrivers.map((drv) => (
+                <div
+                  key={drv.uid}
+                  className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <strong className="text-white text-sm">{drv.name}</strong>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-950 border border-neutral-800 text-neutral-300">
+                        Passo {drv.onboardingStep}/4
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        drv.verified
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : drv.docsSubmitted
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-neutral-800 text-neutral-300'
+                      }`}>
+                        {drv.verified ? 'VERIFICADO' : drv.docsSubmitted ? 'DOCS SUBMETIDOS' : 'NÃO VERIFICADO'}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-neutral-400 flex flex-wrap items-center gap-3">
+                      <span>{drv.email}</span>
+                      <span>Tel: <strong className="text-neutral-200">{drv.phone || 'N/D'}</strong></span>
+                      <span>Viatura: <strong className="text-neutral-200">{drv.vehicleModel}</strong> ({drv.vehiclePlate})</span>
+                      {drv.licenseNumber && (
+                        <span>Licença: <strong className="text-neutral-200 font-mono">{drv.licenseNumber}</strong></span>
+                      )}
+                      <span>Corridas: <strong className="text-emerald-400">{drv.completedTrips}</strong></span>
+                    </div>
+
+                    {drv.docUrls && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {drv.docUrls.livrete && (
+                          <button
+                            type="button"
+                            onClick={() => setDocPreview({ title: `${drv.name} · Livrete`, url: drv.docUrls!.livrete! })}
+                            className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-[11px] text-emerald-300 font-semibold flex items-center gap-1"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Ver Livrete</span>
+                          </button>
+                        )}
+                        {drv.docUrls.bi && (
+                          <button
+                            type="button"
+                            onClick={() => setDocPreview({ title: `${drv.name} · Bilhete de Identidade`, url: drv.docUrls!.bi! })}
+                            className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-[11px] text-emerald-300 font-semibold flex items-center gap-1"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Ver BI</span>
+                          </button>
+                        )}
+                        {drv.docUrls.carta && (
+                          <button
+                            type="button"
+                            onClick={() => setDocPreview({ title: `${drv.name} · Carta de Condução`, url: drv.docUrls!.carta! })}
+                            className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-neutral-800 border border-neutral-700 text-[11px] text-emerald-300 font-semibold flex items-center gap-1"
+                          >
+                            <FileText className="w-3 h-3" />
+                            <span>Ver Carta</span>
+                          </button>
+                        )}
+                        {drv.welcomeAudioUrl && (
+                          <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-[11px] text-[#FFC107] inline-flex items-center gap-1">
+                            <Volume2 className="w-3 h-3" />
+                            <span>Voz 4s gravada</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!drv.verified ? (
+                      <button
+                        type="button"
+                        disabled={approvingUid === drv.uid}
+                        onClick={() => void handleApproveFirestoreDriver(drv)}
+                        className="px-3.5 py-2 rounded-xl bg-[#005A2B] hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-[#FFC107]" />
+                        <span>{approvingUid === drv.uid ? 'A ativar...' : 'Ativar Verificado'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-xs font-bold text-emerald-400 px-3 py-1.5 rounded-lg bg-emerald-950 border border-emerald-800">
+                        Selo Verificado Ativo
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
             <h3 className="text-sm font-bold text-white mb-1">Candidaturas Submetidas & Verificação de Documentos</h3>
             <p className="text-xs text-neutral-400">
@@ -474,6 +625,45 @@ export const DriverFleetManagement: React.FC = () => {
             <div className="bg-neutral-950 p-3 rounded-lg border border-neutral-800">
               <strong className="text-white block mb-1">3. Idade Máxima da Frota</strong>
               <p className="text-neutral-400">Máximo 10 anos de fabrico (Standard) e 6 anos (Comfort/VIP) para homologação.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Document Lightbox Preview */}
+      {docPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={docPreview.title}
+        >
+          <div className="w-full max-w-xl bg-neutral-900 border border-neutral-700 rounded-2xl p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-white">{docPreview.title}</h4>
+              <button
+                type="button"
+                onClick={() => setDocPreview(null)}
+                className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800"
+                aria-label="Fechar pré-visualização"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto rounded-xl bg-neutral-950 border border-neutral-800 p-2 flex items-center justify-center">
+              {docPreview.url.includes('application/pdf') || docPreview.url.toLowerCase().includes('.pdf') ? (
+                <iframe
+                  src={docPreview.url}
+                  title={docPreview.title}
+                  className="w-full h-[60vh] rounded-lg"
+                />
+              ) : (
+                <img
+                  src={docPreview.url}
+                  alt={docPreview.title}
+                  className="max-w-full max-h-[65vh] object-contain rounded-lg"
+                />
+              )}
             </div>
           </div>
         </div>

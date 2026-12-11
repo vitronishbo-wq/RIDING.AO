@@ -13,15 +13,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useSystem } from '../../context/SystemContext';
 import { formatAOA } from '../../utils/geohashUtils';
 import {
+  checkAndSyncEmailVerification,
+  completeDriverBasicProfile,
+  resendCurrentVerificationEmail,
+  submitDriverVerificationDocs,
+  updateDriverWelcomeAudioUrl
+} from '../../services/authService';
+import { uploadDriverVerificationDocument } from '../../services/onboardingMediaService';
+import { DriverVoiceRecorderPill } from './DriverVoiceRecorderPill';
+import {
   ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
+  FileCheck2,
   LogOut,
+  Mail,
   MapPin,
   Navigation,
   Phone,
   Power,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
   Volume2,
   VolumeX,
   Wallet,
@@ -41,6 +56,7 @@ export const DriverProductionCockpit: React.FC = () => {
     authenticatedDriverProfile,
     authenticatedDriverRides,
     resolvedAuthRole,
+    refreshAuthenticatedDriverProfile,
     activeTrip,
     driverInviteActive,
     driverInviteCountdown,
@@ -75,6 +91,104 @@ export const DriverProductionCockpit: React.FC = () => {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [completedCashReceipt, setCompletedCashReceipt] = useState<CompletedCashReceipt | null>(null);
+
+  // Progressive Onboarding States (Passos 2, 3 e 4)
+  const isIsolatedDriver = resolvedAuthRole === 'DRIVER' && Boolean(authenticatedDriverProfile);
+  const needsEmailConfirmation = isIsolatedDriver && authenticatedDriverProfile?.emailVerified === false;
+  const needsBasicProfile =
+    isIsolatedDriver &&
+    authenticatedDriverProfile?.emailVerified === true &&
+    authenticatedDriverProfile.onboardingStep === 2;
+  const needsDocsReminder =
+    isIsolatedDriver &&
+    authenticatedDriverProfile?.emailVerified === true &&
+    (authenticatedDriverProfile?.onboardingStep ?? 2) >= 3 &&
+    !authenticatedDriverProfile?.verified &&
+    !authenticatedDriverProfile?.docsSubmitted &&
+    (authenticatedDriverProfile?.completedTrips ?? 0) >= 2;
+
+  const [checkingEmail, setCheckingEmail] = useState<boolean>(false);
+  const [resendingEmail, setResendingEmail] = useState<boolean>(false);
+  const [emailStatusMsg, setEmailStatusMsg] = useState<string | null>(null);
+
+  const [step3BannerDismissed, setStep3BannerDismissed] = useState<boolean>(false);
+  const [step3ModalOpen, setStep3ModalOpen] = useState<boolean>(false);
+  const [vehicleModelInput, setVehicleModelInput] = useState<string>(authenticatedDriverProfile?.vehicleModel || '');
+  const [plateNumberInput, setPlateNumberInput] = useState<string>(authenticatedDriverProfile?.vehiclePlate || '');
+  const [licenseNumberInput, setLicenseNumberInput] = useState<string>(authenticatedDriverProfile?.licenseNumber || '');
+  const [addressInput, setAddressInput] = useState<string>(authenticatedDriverProfile?.address || '');
+  const [welcomeAudioUrlInput, setWelcomeAudioUrlInput] = useState<string | undefined>(
+    authenticatedDriverProfile?.welcomeAudioUrl
+  );
+  const [savingStep3, setSavingStep3] = useState<boolean>(false);
+  const [step3Error, setStep3Error] = useState<string | null>(null);
+
+  const [step4BannerDismissed, setStep4BannerDismissed] = useState<boolean>(false);
+  const [step4ModalOpen, setStep4ModalOpen] = useState<boolean>(false);
+  const [confirmPhoneInput, setConfirmPhoneInput] = useState<string>(authenticatedDriverProfile?.phone || '+244 ');
+  const [livreteFile, setLivreteFile] = useState<File | null>(null);
+  const [biFile, setBiFile] = useState<File | null>(null);
+  const [cartaFile, setCartaFile] = useState<File | null>(null);
+  const [uploadingDocs, setUploadingDocs] = useState<boolean>(false);
+  const [step4Error, setStep4Error] = useState<string | null>(null);
+  const [toastNotice, setToastNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authenticatedDriverProfile) return;
+    if (authenticatedDriverProfile.vehicleModel && !vehicleModelInput) {
+      setVehicleModelInput(authenticatedDriverProfile.vehicleModel);
+    }
+    if (authenticatedDriverProfile.vehiclePlate && !plateNumberInput) {
+      setPlateNumberInput(authenticatedDriverProfile.vehiclePlate);
+    }
+    if (authenticatedDriverProfile.licenseNumber && !licenseNumberInput) {
+      setLicenseNumberInput(authenticatedDriverProfile.licenseNumber);
+    }
+    if (authenticatedDriverProfile.address && !addressInput) {
+      setAddressInput(authenticatedDriverProfile.address);
+    }
+    if (authenticatedDriverProfile.phone && confirmPhoneInput === '+244 ') {
+      setConfirmPhoneInput(authenticatedDriverProfile.phone);
+    }
+    if (authenticatedDriverProfile.welcomeAudioUrl && !welcomeAudioUrlInput) {
+      setWelcomeAudioUrlInput(authenticatedDriverProfile.welcomeAudioUrl);
+    }
+  }, [authenticatedDriverProfile?.uid, authenticatedDriverProfile?.welcomeAudioUrl]);
+
+  // Passo 2: Automatic email verification reload() listener/poller
+  useEffect(() => {
+    if (!needsEmailConfirmation) return;
+
+    let active = true;
+    const poll = async () => {
+      if (!active) return;
+      try {
+        const verifiedNow = await checkAndSyncEmailVerification();
+        if (verifiedNow && active) {
+          await refreshAuthenticatedDriverProfile();
+        }
+      } catch {
+        // Ignore transient network errors while polling
+      }
+    };
+
+    const intervalId = window.setInterval(() => void poll(), 3500);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void poll();
+      }
+    };
+
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [needsEmailConfirmation, refreshAuthenticatedDriverProfile]);
 
   // Slide-to-finish gesture state (prevents accidental tap while driving)
   const [slideProgress, setSlideProgress] = useState<number>(0);
@@ -378,7 +492,125 @@ export const DriverProductionCockpit: React.FC = () => {
   }, [activeTrip, currentDriver.lat, currentDriver.lng, isOnline]);
 
   // Handlers
+  const showToast = (msg: string) => {
+    setToastNotice(msg);
+    window.setTimeout(() => setToastNotice(null), 4000);
+  };
+
+  const handleManualEmailCheck = async () => {
+    if (checkingEmail) return;
+    setCheckingEmail(true);
+    setEmailStatusMsg(null);
+    try {
+      const ok = await checkAndSyncEmailVerification();
+      if (ok) {
+        await refreshAuthenticatedDriverProfile();
+        showToast('E-mail confirmado! Cockpit desbloqueado.');
+      } else {
+        setEmailStatusMsg('Ainda não confirmou o link no seu e-mail.');
+      }
+    } catch {
+      setEmailStatusMsg('Verifique a ligação e tente novamente.');
+    } finally {
+      setCheckingEmail(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (resendingEmail) return;
+    setResendingEmail(true);
+    setEmailStatusMsg(null);
+    try {
+      await resendCurrentVerificationEmail();
+      setEmailStatusMsg('Novo link enviado! Verifique a caixa de entrada ou spam.');
+    } catch (err) {
+      setEmailStatusMsg(err instanceof Error ? err.message : 'Não foi possível reenviar o link.');
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
+  const handleSaveBasicProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authenticatedDriverProfile || savingStep3) return;
+    if (
+      vehicleModelInput.trim().length < 2 ||
+      plateNumberInput.trim().length < 4 ||
+      licenseNumberInput.trim().length < 4 ||
+      addressInput.trim().length < 3
+    ) {
+      setStep3Error('Preencha todos os dados da viatura, licença e morada.');
+      return;
+    }
+
+    setStep3Error(null);
+    setSavingStep3(true);
+    try {
+      await completeDriverBasicProfile(authenticatedDriverProfile.uid, {
+        vehicleModel: vehicleModelInput,
+        plateNumber: plateNumberInput,
+        licenseNumber: licenseNumberInput,
+        address: addressInput,
+        welcomeAudioUrl: welcomeAudioUrlInput
+      });
+      await refreshAuthenticatedDriverProfile();
+      setStep3ModalOpen(false);
+      showToast('Cadastro básico concluído! Já pode ficar Online.');
+    } catch (err) {
+      setStep3Error(err instanceof Error ? err.message : 'Erro ao guardar cadastro.');
+    } finally {
+      setSavingStep3(false);
+    }
+  };
+
+  const handleSubmitDocs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authenticatedDriverProfile || uploadingDocs) return;
+
+    if (!livreteFile || !biFile || !cartaFile) {
+      setStep4Error('Anexe os 3 documentos: Livrete, BI e Carta de Condução.');
+      return;
+    }
+    if (confirmPhoneInput.replace(/\D/g, '').length < 9) {
+      setStep4Error('Confirme um número de telemóvel válido.');
+      return;
+    }
+
+    setStep4Error(null);
+    setUploadingDocs(true);
+    try {
+      const uid = authenticatedDriverProfile.uid;
+      const [livreteUrl, biUrl, cartaUrl] = await Promise.all([
+        uploadDriverVerificationDocument(uid, 'livrete', livreteFile),
+        uploadDriverVerificationDocument(uid, 'bi', biFile),
+        uploadDriverVerificationDocument(uid, 'carta', cartaFile)
+      ]);
+
+      await submitDriverVerificationDocs(uid, {
+        phone: confirmPhoneInput,
+        docUrls: {
+          livrete: livreteUrl,
+          bi: biUrl,
+          carta: cartaUrl
+        },
+        welcomeAudioUrl: welcomeAudioUrlInput
+      });
+      await refreshAuthenticatedDriverProfile();
+      setStep4ModalOpen(false);
+      showToast('Documentos enviados! A equipa vai validar em breve.');
+    } catch (err) {
+      setStep4Error(err instanceof Error ? err.message : 'Falha ao enviar documentos.');
+    } finally {
+      setUploadingDocs(false);
+    }
+  };
+
   const handleToggleOnline = () => {
+    if (needsEmailConfirmation) return;
+    if (needsBasicProfile) {
+      setStep3ModalOpen(true);
+      return;
+    }
     triggerHaptic(55);
     const nextOnline = !isOnline;
     toggleDriverOnline(currentDriver.id);
@@ -520,14 +752,93 @@ export const DriverProductionCockpit: React.FC = () => {
         </div>
       </div>
 
+      {/* Passo 3: Discreet Top Bar for Basic Vehicle/License/Address */}
+      {needsBasicProfile && !step3BannerDismissed && !step3ModalOpen && (
+        <div className="relative z-20 mx-3 mt-1 rounded-2xl bg-[#0D131D]/95 border border-amber-400/40 px-3.5 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md shadow-xl">
+          <p className="text-xs text-neutral-100 leading-snug">
+            <strong className="text-[#FFC107]">Terminar cadastro:</strong> adicione dados da Viatura, nº da Licença de Condução e Morada.
+          </p>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setStep3ModalOpen(true)}
+              className="px-2.5 py-1.5 rounded-xl bg-[#005A2B] hover:bg-[#047038] text-white text-[11px] font-bold"
+            >
+              Preencher
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep3BannerDismissed(true)}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-white"
+              aria-label="Mais tarde"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Passo 4: Non-Invasive Top Banner after 2+ Completed Rides */}
+      {needsDocsReminder && !step4BannerDismissed && !step4ModalOpen && (
+        <div className="relative z-20 mx-3 mt-1 rounded-2xl bg-[#0D131D]/95 border border-emerald-500/40 px-3.5 py-2.5 flex items-center justify-between gap-2 backdrop-blur-md shadow-xl">
+          <p className="text-xs text-neutral-100 leading-snug">
+            Para mais entregas e credibilidade, anexe <strong className="text-emerald-300">Livrete, BI, Carta</strong> e valide o nº de telemóvel.
+          </p>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setStep4ModalOpen(true)}
+              className="px-2.5 py-1.5 rounded-xl bg-[#005A2B] hover:bg-[#047038] text-white text-[11px] font-bold"
+            >
+              Anexar
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep4BannerDismissed(true)}
+              className="p-1.5 rounded-lg text-neutral-400 hover:text-white"
+              aria-label="Mais tarde"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {toastNotice && (
+        <div className="relative z-30 mx-3 mt-1 rounded-2xl bg-emerald-950/90 border border-emerald-500/50 px-3.5 py-2 text-xs text-emerald-200 flex items-center gap-2 shadow-lg">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastNotice}</span>
+        </div>
+      )}
+
       {/* Isolated Driver Wallet & Own Trips Drawer */}
       {walletDrawerOpen && (
-        <div className="relative z-30 mx-3 mt-1 bg-[#0D131D]/95 border border-white/15 rounded-2xl p-4 shadow-2xl backdrop-blur-md space-y-3 animate-in fade-in duration-150">
+        <div className="relative z-30 mx-3 mt-1 bg-[#0D131D]/95 border border-white/15 rounded-2xl p-4 shadow-2xl backdrop-blur-md space-y-3 animate-in fade-in duration-150 max-h-[72vh] overflow-y-auto">
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-white truncate">{currentDriver.name}</div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-semibold text-white truncate">{currentDriver.name}</span>
+                {authenticatedDriverProfile && (
+                  authenticatedDriverProfile.verified ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <ShieldCheck className="w-3 h-3" />
+                      Verificado
+                    </span>
+                  ) : authenticatedDriverProfile.docsSubmitted ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      <FileCheck2 className="w-3 h-3" />
+                      Docs em análise
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-neutral-300 border border-white/15">
+                      <ShieldAlert className="w-3 h-3 text-amber-300" />
+                      Não verificado
+                    </span>
+                  )
+                )}
+              </div>
               <div className="text-[11px] text-neutral-400 truncate">
-                {authenticatedDriverProfile
+                {authenticatedDriverProfile && authenticatedDriverProfile.vehicleModel
                   ? `${authenticatedDriverProfile.vehicleModel} · ${authenticatedDriverProfile.vehiclePlate}`
                   : 'Conta Isolada de Motorista'}
               </div>
@@ -559,6 +870,43 @@ export const DriverProductionCockpit: React.FC = () => {
             </div>
           </div>
 
+          {authenticatedDriverProfile?.emailVerified && (
+            <>
+              <DriverVoiceRecorderPill
+                uid={authenticatedDriverProfile.uid}
+                initialAudioUrl={authenticatedDriverProfile.welcomeAudioUrl}
+                onAudioSaved={(url) => {
+                  setWelcomeAudioUrlInput(url);
+                  void updateDriverWelcomeAudioUrl(authenticatedDriverProfile.uid, url).then(() =>
+                    refreshAuthenticatedDriverProfile()
+                  );
+                }}
+              />
+
+              {!authenticatedDriverProfile.verified && !authenticatedDriverProfile.docsSubmitted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWalletDrawerOpen(false);
+                    if (authenticatedDriverProfile.onboardingStep === 2) {
+                      setStep3ModalOpen(true);
+                    } else {
+                      setStep4ModalOpen(true);
+                    }
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-neutral-200 flex items-center justify-center gap-2"
+                >
+                  <Upload className="w-3.5 h-3.5 text-[#FFC107]" />
+                  <span>
+                    {authenticatedDriverProfile.onboardingStep === 2
+                      ? 'Completar dados da viatura'
+                      : 'Enviar documentos para Selo Verificado'}
+                  </span>
+                </button>
+              )}
+            </>
+          )}
+
           <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
             {authenticatedDriverRides.length === 0 ? (
               <p className="text-xs text-neutral-400 text-center py-2">
@@ -586,8 +934,53 @@ export const DriverProductionCockpit: React.FC = () => {
         </div>
       )}
 
-      {/* Center Map Breathing Space */}
-      <div className="flex-1 pointer-events-none" />
+      {/* Passo 2: Lightweight Center Card Over Map Until Email Verified */}
+      {needsEmailConfirmation ? (
+        <div className="relative z-20 flex-1 flex items-center justify-center p-4">
+          <div className="w-full max-w-[350px] bg-[#0D131D]/95 border border-white/15 rounded-3xl p-5 shadow-2xl backdrop-blur-md text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#005A2B]/80 border border-emerald-400/40 flex items-center justify-center mx-auto">
+              <Mail className="w-6 h-6 text-[#FFC107]" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h2 className="text-base font-bold text-white">Confirmar o link enviado no e-mail</h2>
+              <p className="text-xs text-neutral-300 leading-relaxed">
+                Enviámos um link para <strong className="text-[#FFC107]">{authenticatedDriverProfile?.email}</strong>. Assim que clicar, o Cockpit abre automaticamente.
+              </p>
+            </div>
+
+            {emailStatusMsg && (
+              <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-xs">
+                {emailStatusMsg}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={checkingEmail}
+                onClick={() => void handleManualEmailCheck()}
+                className="w-full min-h-[48px] rounded-2xl bg-[#005A2B] hover:bg-[#047038] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <RefreshCw className={`w-4 h-4 text-[#FFC107] ${checkingEmail ? 'animate-spin' : ''}`} />
+                <span>{checkingEmail ? 'A verificar...' : 'Já confirmei'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={resendingEmail}
+                onClick={() => void handleResendVerification()}
+                className="w-full py-2.5 rounded-2xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-neutral-200 transition-colors"
+              >
+                {resendingEmail ? 'A reenviar...' : 'Reenviar link'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Center Map Breathing Space */
+        <div className="flex-1 pointer-events-none" />
+      )}
 
       {/* 3. BOTTOM THUMB-ZONE ACTION DOCK (Single Primary Action per State) */}
       <div className="relative z-20 p-3.5 pb-4 bg-gradient-to-t from-[#070B11] via-[#070B11]/95 to-transparent">
@@ -786,7 +1179,7 @@ export const DriverProductionCockpit: React.FC = () => {
               </div>
             )}
           </div>
-        ) : (
+        ) : !needsEmailConfirmation ? (
           /* STATE A & B: OFFLINE / ONLINE SINGLE THUMB ACTION */
           <div className="space-y-2.5">
             {isOnline && (
@@ -809,8 +1202,205 @@ export const DriverProductionCockpit: React.FC = () => {
               <span>{isOnline ? 'FICAR OFFLINE' : 'FICAR ONLINE'}</span>
             </button>
           </div>
-        )}
+        ) : null}
       </div>
+
+      {/* Passo 3 Modal: Basic Vehicle, License & Address + Optional 4s Voice */}
+      {step3ModalOpen && authenticatedDriverProfile && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Terminar cadastro básico"
+        >
+          <div className="w-full max-w-[390px] max-h-[90vh] overflow-y-auto bg-[#0D131D] border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white">Terminar cadastro</h3>
+                <p className="text-xs text-neutral-400">Dados rápidos para ficar Online</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep3ModalOpen(false)}
+                className="p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {step3Error && (
+              <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs">
+                {step3Error}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSaveBasicProfile(e)} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-neutral-300 font-medium block">Dados da Viatura (Modelo e Cor)</label>
+                <input
+                  type="text"
+                  required
+                  value={vehicleModelInput}
+                  onChange={(e) => setVehicleModelInput(e.target.value)}
+                  placeholder="Ex: Hyundai i10 Branco"
+                  className="w-full bg-[#070B11] border border-white/10 focus:border-emerald-500 rounded-2xl px-3.5 py-2.5 text-sm text-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-neutral-300 font-medium block">Matrícula</label>
+                  <input
+                    type="text"
+                    required
+                    value={plateNumberInput}
+                    onChange={(e) => setPlateNumberInput(e.target.value)}
+                    placeholder="LD-42-89-HZ"
+                    className="w-full bg-[#070B11] border border-white/10 focus:border-emerald-500 rounded-2xl px-3.5 py-2.5 text-sm text-white font-mono uppercase focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-neutral-300 font-medium block">Nº Licença Condução</label>
+                  <input
+                    type="text"
+                    required
+                    value={licenseNumberInput}
+                    onChange={(e) => setLicenseNumberInput(e.target.value)}
+                    placeholder="AO-123456"
+                    className="w-full bg-[#070B11] border border-white/10 focus:border-emerald-500 rounded-2xl px-3.5 py-2.5 text-sm text-white font-mono uppercase focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-neutral-300 font-medium block">Morada / Bairro</label>
+                <input
+                  type="text"
+                  required
+                  value={addressInput}
+                  onChange={(e) => setAddressInput(e.target.value)}
+                  placeholder="Ex: Maianga, Luanda"
+                  className="w-full bg-[#070B11] border border-white/10 focus:border-emerald-500 rounded-2xl px-3.5 py-2.5 text-sm text-white focus:outline-none"
+                />
+              </div>
+
+              <DriverVoiceRecorderPill
+                uid={authenticatedDriverProfile.uid}
+                initialAudioUrl={welcomeAudioUrlInput}
+                onAudioSaved={(url) => setWelcomeAudioUrlInput(url)}
+              />
+
+              <button
+                type="submit"
+                disabled={savingStep3}
+                className="w-full min-h-[48px] rounded-2xl bg-[#005A2B] hover:bg-[#047038] disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                {savingStep3 ? (
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[#FFC107]" />
+                )}
+                <span>Guardar e desbloquear</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Passo 4 Modal: Compressed Document Upload (Livrete, BI, Carta) & Phone Validation */}
+      {step4ModalOpen && authenticatedDriverProfile && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Anexar documentos para verificação"
+        >
+          <div className="w-full max-w-[390px] max-h-[90vh] overflow-y-auto bg-[#0D131D] border border-white/15 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white">Selo Motorista Verificado</h3>
+                <p className="text-xs text-neutral-400">Compressão leve automática para 3G/4G</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep4ModalOpen(false)}
+                className="p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10"
+                aria-label="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {step4Error && (
+              <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-200 text-xs">
+                {step4Error}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleSubmitDocs(e)} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-neutral-300 font-medium block">Confirmar nº de telemóvel</label>
+                <input
+                  type="tel"
+                  required
+                  value={confirmPhoneInput}
+                  onChange={(e) => setConfirmPhoneInput(e.target.value)}
+                  className="w-full bg-[#070B11] border border-white/10 focus:border-emerald-500 rounded-2xl px-3.5 py-2.5 text-sm text-white focus:outline-none"
+                />
+              </div>
+
+              {[
+                { label: 'Livrete da Viatura', file: livreteFile, setter: setLivreteFile },
+                { label: 'Bilhete de Identidade (BI)', file: biFile, setter: setBiFile },
+                { label: 'Carta de Condução', file: cartaFile, setter: setCartaFile }
+              ].map((item) => (
+                <label
+                  key={item.label}
+                  className="flex items-center justify-between gap-2 rounded-2xl bg-[#070B11] border border-white/10 hover:border-emerald-500/50 px-3.5 py-2.5 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-white">{item.label}</div>
+                    <div className="text-[11px] text-neutral-400 truncate">
+                      {item.file ? item.file.name : 'Toque para anexar foto ou PDF'}
+                    </div>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 ${
+                    item.file ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/10 text-neutral-200'
+                  }`}>
+                    {item.file ? 'Pronto' : 'Escolher'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    className="sr-only"
+                    onChange={(e) => item.setter(e.target.files?.[0] || null)}
+                  />
+                </label>
+              ))}
+
+              <DriverVoiceRecorderPill
+                uid={authenticatedDriverProfile.uid}
+                initialAudioUrl={welcomeAudioUrlInput}
+                onAudioSaved={(url) => setWelcomeAudioUrlInput(url)}
+              />
+
+              <button
+                type="submit"
+                disabled={uploadingDocs}
+                className="w-full min-h-[48px] rounded-2xl bg-[#005A2B] hover:bg-[#047038] disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                {uploadingDocs ? (
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4 text-[#FFC107]" />
+                )}
+                <span>{uploadingDocs ? 'A comprimir e enviar...' : 'Enviar documentos'}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -111,6 +111,8 @@ export interface DriverState {
   deadReckoningSec?: number;
   uncertaintyRadiusM?: number;
   sessionEpoch?: number;
+  verified?: boolean;
+  welcomeAudioUrl?: string;
 }
 
 export interface TripCategory {

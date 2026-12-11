@@ -57,6 +57,7 @@ export interface ParsedRoute {
   rawPath: string;
   normalizedPath: string;
   queryParams: Record<string, string>;
+  liveShareId?: string;
 }
 
 /**
@@ -82,6 +83,22 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
   let effectivePath = cleanPathname;
   if (hash && hash.startsWith('#/')) {
     effectivePath = hash.substring(1).toLowerCase().replace(/\/+$/, '') || '/';
+  }
+
+  // 1.1 Public "Viaja Comigo" Live Share Route: /live/:shareId
+  if (effectivePath.startsWith('/live/')) {
+    const rawSegment = (pathname || '').split('/').filter(Boolean)[1] || effectivePath.substring('/live/'.length).split('/')[0];
+    if (rawSegment && rawSegment.length >= 6) {
+      return {
+        shellMode: 'public_passenger',
+        activeTab: 'shell',
+        isKnownRoute: true,
+        rawPath: pathname,
+        normalizedPath: `/live/${rawSegment}`,
+        queryParams,
+        liveShareId: rawSegment
+      };
+    }
   }
 
   // 1. Root / Passenger Routes

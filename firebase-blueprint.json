@@ -40,6 +40,13 @@
         "phone": { "type": "string", "description": "Phone number" },
         "vehicleModel": { "type": "string", "description": "Vehicle make/model (e.g. Toyota Hiace, Hyundai i10)" },
         "plateNumber": { "type": "string", "description": "Luanda vehicle plate registration" },
+        "licenseNumber": { "type": "string", "description": "Driver license number" },
+        "address": { "type": "string", "description": "Driver residential neighborhood/address" },
+        "onboardingStep": { "type": "number", "description": "Progressive onboarding step (1-4)" },
+        "emailVerified": { "type": "boolean", "description": "Firebase Auth email verification state" },
+        "verified": { "type": "boolean", "description": "Super Admin verified driver seal" },
+        "docsSubmitted": { "type": "boolean", "description": "Whether Livrete, BI, and Carta were submitted" },
+        "welcomeAudioUrl": { "type": "string", "description": "4-second welcome greeting audio URL" },
         "geohash": { "type": "string", "description": "Current geohash-7 location" },
         "lat": { "type": "number", "description": "Latitude" },
         "lng": { "type": "number", "description": "Longitude" },
@@ -140,6 +147,28 @@
         "refExpirationHours": { "type": "number", "description": "Multicaixa reference validity (72h)" }
       },
       "required": ["id"]
+    },
+    "LiveShare": {
+      "title": "LiveShare",
+      "description": "Public Viaja Comigo live ride tracking link payload",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string" },
+        "originName": { "type": "string" },
+        "destinationName": { "type": "string" },
+        "driverName": { "type": "string" },
+        "driverVerified": { "type": "boolean" },
+        "driverVoiceUrl": { "type": "string" },
+        "vehicleModel": { "type": "string" },
+        "plateNumber": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string" },
+        "fareAOA": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shareId", "originName", "destinationName", "driverName", "status"]
     }
   },
   "firestore": {
@@ -153,7 +182,7 @@
     },
     "/drivers/{driverId}": {
       "schema": "Driver",
-      "description": "[TIER 2 - OPERATIONAL] Stores isolated driver profiles, telemetry and active status"
+      "description": "[TIER 2 - OPERATIONAL] Stores isolated driver profiles, onboarding step, telemetry and active status"
     },
     "/driver_wallets/{driverId}": {
       "schema": "DriverWallet",
@@ -162,6 +191,10 @@
     "/rides/{rideId}": {
       "schema": "Ride",
       "description": "[TIER 2 - OPERATIONAL] Stores active and historic ride states scoped by passengerId/driverId"
+    },
+    "/live_shares/{shareId}": {
+      "schema": "LiveShare",
+      "description": "[TIER 3 - PUBLIC] Public Viaja Comigo live tracking link documents (get-by-id only)"
     },
     "/driver_telemetry/{driverId}": {
       "schema": "Driver",

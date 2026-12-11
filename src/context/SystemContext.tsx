@@ -55,6 +55,8 @@ import { auth } from '../services/firebase';
 import {
   AuthenticatedDriverProfile,
   AuthenticatedRideRecord,
+  incrementDriverCompletedTripsInFirestore,
+  registerDriverQuickOnboarding,
   ResolvedAuthRole,
   RoleResolutionResult,
   resolveUserRoleFromFirebase,
@@ -63,6 +65,7 @@ import {
   subscribeToIsolatedDriverData,
   updateIsolatedDriverStatus
 } from '../services/authService';
+import { publishLiveTripShare } from '../services/onboardingMediaService';
 
 interface MatchingCandidate {
   driver: DriverState;
@@ -94,12 +97,24 @@ interface SystemContextType {
   masterUnlocked: boolean;
   triggerDialpadOpen: boolean;
   setTriggerDialpadOpen: (open: boolean) => void;
+  driverSignupOpen: boolean;
+  setDriverSignupOpen: (open: boolean) => void;
+  activeLiveShareId: string | null;
+  setActiveLiveShareId: (shareId: string | null) => void;
   authUser: User | null;
   authReady: boolean;
   resolvedAuthRole: ResolvedAuthRole;
   authenticatedDriverProfile: AuthenticatedDriverProfile | null;
   authenticatedDriverRides: AuthenticatedRideRecord[];
   loginWithEmailPassword: (email: string, password: string) => Promise<RoleResolutionResult>;
+  registerNewDriverQuick: (input: {
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  }) => Promise<RoleResolutionResult>;
+  refreshAuthenticatedDriverProfile: () => Promise<void>;
+  shareActiveTripLive: () => Promise<{ shareId: string; url: string } | null>;
   logoutAccount: () => Promise<void>;
   returnToPublicView: () => void;
   lockAndReturnToPublic: () => void;
@@ -272,6 +287,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [masterFocusPhone, setMasterFocusPhone] = useState<'all' | 'passenger' | 'driver' | 'ops'>('all');
   const [masterUnlocked, setMasterUnlocked] = useState<boolean>(false);
   const [triggerDialpadOpen, setTriggerDialpadOpen] = useState<boolean>(false);
+  const [driverSignupOpen, setDriverSignupOpen] = useState<boolean>(false);
+  const [activeLiveShareId, setActiveLiveShareId] = useState<string | null>(initialRoute.liveShareId || null);
+  const liveShareIdsRef = useRef<Record<string, string>>({});
 
   // Essential 7 Firestore Collections (Chapter 4.6 & 4.7)
   const [firestoreCore, setFirestoreCore] = useState<FirestoreEssentialCore>({
@@ -750,6 +768,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!parsed.isKnownRoute) return;
 
       if (parsed.shellMode === 'master_ecosystem') {
+        setActiveLiveShareId(null);
         if (resolvedAuthRoleRef.current === 'SUPER_ADMIN') {
           shellModeRef.current = 'master_ecosystem';
           setShellModeState('master_ecosystem');
@@ -772,6 +791,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       if (parsed.shellMode === 'driver_view') {
+        setActiveLiveShareId(null);
         if (resolvedAuthRoleRef.current === 'DRIVER' || resolvedAuthRoleRef.current === 'SUPER_ADMIN') {
           shellModeRef.current = 'driver_view';
           setShellModeState('driver_view');
@@ -789,6 +809,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       shellModeRef.current = 'public_passenger';
       setShellModeState('public_passenger');
       setActiveTabState('shell');
+      setActiveLiveShareId(parsed.liveShareId || null);
     };
 
     window.addEventListener('popstate', syncRouteFromLocation);
@@ -1268,7 +1289,31 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Driver Accepts (Fluxo B: Step 3)
   const acceptTripAsDriver = () => {
     if (!activeTrip) return;
-    const matchedDriver = currentCandidates[0]?.driver || drivers[0];
+    const isolatedDriver: DriverState | null =
+      resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile
+        ? {
+            id: authenticatedDriverProfile.uid,
+            name: authenticatedDriverProfile.name,
+            phone: authenticatedDriverProfile.phone || '+244 923 000 000',
+            photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+            vehicleModel: authenticatedDriverProfile.vehicleModel || 'Viatura em cadastro',
+            vehiclePlate: authenticatedDriverProfile.vehiclePlate || 'Sem matrícula',
+            rating: authenticatedDriverProfile.rating || 5.0,
+            totalTrips: authenticatedDriverProfile.completedTrips || 0,
+            status: 'arriving',
+            verified: authenticatedDriverProfile.verified,
+            welcomeAudioUrl: authenticatedDriverProfile.welcomeAudioUrl,
+            lat: authenticatedDriverProfile.lat,
+            lng: authenticatedDriverProfile.lng,
+            heading: 0,
+            speedKmH: 20,
+            geohash: authenticatedDriverProfile.geohash || 'kr7b1v',
+            walletBalanceAOA: authenticatedDriverProfile.walletBalanceAOA,
+            lastGpsUpdate: Date.now()
+          }
+        : null;
+
+    const matchedDriver = isolatedDriver || currentCandidates[0]?.driver || drivers[0];
 
     setDriverInviteActive(false);
     setActiveTrip((prev) =>
@@ -1428,6 +1473,25 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     // Credit driver wallet (or debit platform fee for cash rides from prepaid wallet)
+    if (resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile) {
+      const nextTrips = authenticatedDriverProfile.completedTrips + 1;
+      const nextWallet = isCashOrTier3
+        ? Math.max(0, authenticatedDriverProfile.walletBalanceAOA - platformFeeAOA)
+        : authenticatedDriverProfile.walletBalanceAOA + driverCommissionShare;
+
+      setAuthenticatedDriverProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'online',
+              completedTrips: nextTrips,
+              walletBalanceAOA: nextWallet
+            }
+          : prev
+      );
+      void incrementDriverCompletedTripsInFirestore(authenticatedDriverProfile.uid, nextTrips);
+    }
+
     setDrivers((prev) =>
       prev.map((d) =>
         d.id === activeTrip.driverId
@@ -1631,10 +1695,85 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return result;
   };
 
+  const registerNewDriverQuick = async (input: {
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  }): Promise<RoleResolutionResult> => {
+    const result = await registerDriverQuickOnboarding(input);
+    if (result.status === 'DRIVER') {
+      applyResolvedRoleState(result, { navigateToDashboard: true });
+      setDriverSignupOpen(false);
+      setTriggerDialpadOpen(false);
+      emitAnalyticsEvent('app_opened', {
+        action: 'driver_quick_onboarding_step1_completed',
+        driverId: result.uid,
+        name: result.driverProfile.name
+      });
+    }
+    return result;
+  };
+
+  const refreshAuthenticatedDriverProfile = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    try {
+      await current.reload();
+      const result = await resolveUserRoleFromFirebase(current);
+      if (result.status === 'DRIVER') {
+        setAuthenticatedDriverProfile(result.driverProfile);
+      }
+    } catch (err) {
+      console.warn('[RIDING.ao Refresh Driver Profile]:', err);
+    }
+  };
+
+  const shareActiveTripLive = async (): Promise<{ shareId: string; url: string } | null> => {
+    if (!activeTrip) return null;
+
+    let shareId = liveShareIdsRef.current[activeTrip.id];
+    if (!shareId) {
+      const cleanTrip = activeTrip.id.replace(/[^a-zA-Z0-9]/g, '');
+      shareId = `${cleanTrip}_${Math.random().toString(36).slice(2, 8)}`;
+      liveShareIdsRef.current[activeTrip.id] = shareId;
+    }
+
+    const activeDrv = activeTrip.driver || drivers[0];
+    const nowIso = new Date().toISOString();
+
+    const url = await publishLiveTripShare({
+      shareId,
+      originName: activeTrip.origin.name,
+      destinationName: activeTrip.destination.name,
+      driverName: activeDrv?.name || 'Motorista RIDING.ao',
+      driverVerified: Boolean(activeDrv?.verified),
+      driverVoiceUrl: activeDrv?.welcomeAudioUrl || '',
+      vehicleModel: activeDrv?.vehicleModel || 'Viatura RIDING',
+      plateNumber: activeDrv?.vehiclePlate || 'LD-00-00',
+      lat: activeDrv?.lat ?? activeTrip.origin.lat,
+      lng: activeDrv?.lng ?? activeTrip.origin.lng,
+      status: activeTrip.status,
+      fareAOA: activeTrip.priceAOA,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    });
+
+    emitAnalyticsEvent('app_opened', {
+      action: 'viaja_comigo_live_share_created',
+      tripId: activeTrip.id,
+      shareId
+    });
+
+    return { shareId, url };
+  };
+
   const returnToPublicView = () => {
     shellModeRef.current = 'public_passenger';
     setTriggerDialpadOpen(false);
+    setDriverSignupOpen(false);
     setShamirBreakglassOpen(false);
+    setActiveLiveShareId(null);
     setActiveTabState('shell');
     setShellModeState('public_passenger');
     navigateToSpa('/');
@@ -1818,6 +1957,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const toggleDriverOnline = (driverId: string) => {
     if (authenticatedDriverProfile && authenticatedDriverProfile.uid === driverId) {
+      if (!authenticatedDriverProfile.emailVerified) {
+        return;
+      }
       const nextStatus: 'online' | 'offline' = authenticatedDriverProfile.status === 'online' ? 'offline' : 'online';
       setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, status: nextStatus } : prev));
       void updateIsolatedDriverStatus(driverId, nextStatus);
@@ -1871,12 +2013,19 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         masterUnlocked,
         triggerDialpadOpen,
         setTriggerDialpadOpen,
+        driverSignupOpen,
+        setDriverSignupOpen,
+        activeLiveShareId,
+        setActiveLiveShareId,
         authUser,
         authReady,
         resolvedAuthRole,
         authenticatedDriverProfile,
         authenticatedDriverRides,
         loginWithEmailPassword,
+        registerNewDriverQuick,
+        refreshAuthenticatedDriverProfile,
+        shareActiveTripLive,
         logoutAccount,
         returnToPublicView,
         lockAndReturnToPublic,

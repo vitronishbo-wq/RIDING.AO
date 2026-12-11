@@ -46,8 +46,10 @@ const SecurityAntiFraudPanel = lazy(() => import('./components/security/Security
 const SreObservabilityDashboard = lazy(() => import('./components/sre/SreObservabilityDashboard').then(m => ({ default: m.SreObservabilityDashboard })));
 const CicdEnvironmentsPanel = lazy(() => import('./components/cicd/CicdEnvironmentsPanel').then(m => ({ default: m.CicdEnvironmentsPanel })));
 
-// Code-splitting unified minimalist authentication and recovery modals
+// Code-splitting unified minimalist authentication, onboarding, live-share and recovery views
 const SecretDialpadModal = lazy(() => import('./components/public/SecretDialpadModal').then(m => ({ default: m.SecretDialpadModal })));
+const DriverQuickSignupModal = lazy(() => import('./components/driver/DriverQuickSignupModal').then(m => ({ default: m.DriverQuickSignupModal })));
+const LiveTripShareView = lazy(() => import('./components/public/LiveTripShareView').then(m => ({ default: m.LiveTripShareView })));
 const ShamirBreakglassModal = lazy(() => import('./components/master/ShamirBreakglassModal').then(m => ({ default: m.ShamirBreakglassModal })));
 
 const MODULE_BREADCRUMBS: Record<MasterTab, { domain: string; file: string }> = {
@@ -81,6 +83,7 @@ const AppContent: React.FC = () => {
     lastMatchingLatencyMs,
     authReady,
     resolvedAuthRole,
+    activeLiveShareId,
     returnToPublicView,
     lockAndReturnToPublic,
     triggerDialpadOpen,
@@ -123,10 +126,16 @@ const AppContent: React.FC = () => {
         </main>
       ) : (
         <>
-          {/* 1. MODO PÚBLICO: Apenas a tela limpa smartphone style do passageiro (100% INTOCADO) */}
+          {/* 1. MODO PÚBLICO: Portal do Passageiro ou Partilha ao Vivo (/live/:shareId) */}
           {shellMode === 'public_passenger' && (
             <main className="flex-1 flex flex-col justify-center items-center">
-              <PublicPassengerPortal />
+              {activeLiveShareId ? (
+                <Suspense fallback={<ViewFallbackLoader label="A carregar viagem ao vivo..." />}>
+                  <LiveTripShareView shareId={activeLiveShareId} />
+                </Suspense>
+              ) : (
+                <PublicPassengerPortal />
+              )}
             </main>
           )}
 
@@ -245,9 +254,10 @@ const AppContent: React.FC = () => {
         </>
       )}
 
-      {/* Modal de Autenticação Unificado */}
+      {/* Modais de Autenticação e Registo Rápido de Motorista */}
       <Suspense fallback={null}>
         <SecretDialpadModal />
+        <DriverQuickSignupModal />
         <ShamirBreakglassModal />
       </Suspense>
     </div>
