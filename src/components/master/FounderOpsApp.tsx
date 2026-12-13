@@ -109,7 +109,6 @@ export const FounderOpsApp: React.FC = () => {
                 ROOT
               </span>
             </div>
-            <p className="text-[10px] text-amber-400/90">Gestão Dinâmica & Segurança</p>
           </div>
         </div>
 
@@ -252,19 +251,14 @@ export const FounderOpsApp: React.FC = () => {
         {/* TAB 2: DYNAMIC PRICING ENGINE (Non-hardcoded, adjustable) */}
         {activeTab === 'pricing' && (
           <div className="space-y-3">
-            <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-white">
-                <span className="flex items-center gap-1.5">
-                  <Sliders className="w-4 h-4 text-[#FFC107]" />
-                  <span>Configuração Dinâmica de Tarifas</span>
-                </span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono">
-                  TEMPO REAL
-                </span>
-              </div>
-              <p className="text-[10px] text-neutral-400">
-                Os custos são calculados por quilometragem sem hardcode. Nenhuma distância é inferior ao piso mínimo.
-              </p>
+            <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-2.5 flex items-center justify-between text-xs font-bold text-white">
+              <span className="flex items-center gap-1.5">
+                <Sliders className="w-4 h-4 text-[#FFC107]" />
+                <span>Configuração Dinâmica de Tarifas</span>
+              </span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono">
+                TEMPO REAL
+              </span>
             </div>
 
             {/* Min Fare Control */}
@@ -349,17 +343,12 @@ export const FounderOpsApp: React.FC = () => {
         {/* TAB 3: CREDENTIALS & INCIDENT MANAGEMENT */}
         {activeTab === 'credentials' && (
           <div className="space-y-2.5">
-            <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-3 space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-white">
-                <span className="flex items-center gap-1.5">
-                  <Shield className="w-4 h-4 text-emerald-400" />
-                  <span>Controlo de Acesso & Bloqueio</span>
-                </span>
-                <span className="text-[10px] text-amber-400 font-mono">{managedCredentials.length} contas</span>
-              </div>
-              <p className="text-[10px] text-neutral-400">
-                O Superadmin pode bloquear imediatamente condutores ou administrativos em caso de incidentes operacionais.
-              </p>
+            <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-2.5 flex items-center justify-between text-xs font-bold text-white">
+              <span className="flex items-center gap-1.5">
+                <Shield className="w-4 h-4 text-emerald-400" />
+                <span>Controlo de Acesso & Bloqueio</span>
+              </span>
+              <span className="text-[10px] text-amber-400 font-mono">{managedCredentials.length} contas</span>
             </div>
 
             <div className="space-y-2">
@@ -567,9 +556,6 @@ export const FounderOpsApp: React.FC = () => {
                   SHAMIR 2/3
                 </span>
               </div>
-              <p className="text-[10px] text-red-300/80">
-                Recuperação de contingência para restaurar credenciais mestras em caso de perda do token principal.
-              </p>
               <button
                 onClick={() => setShamirBreakglassOpen(true)}
                 className="w-full py-2 rounded-xl bg-red-950 hover:bg-red-900 text-red-200 border border-red-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
@@ -583,20 +569,17 @@ export const FounderOpsApp: React.FC = () => {
 
         {/* TAB 5: DAILY CASH RECONCILIATION */}
         {activeTab === 'reconciliation' && (
-          <div className="space-y-3">
-            <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5">
+          <div className="space-y-2.5">
+            <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-3 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-white">
                 <span className="flex items-center gap-1.5">
                   <Coins className="w-4 h-4 text-[#FFC107]" />
-                  <span>Conciliação Diária de Dinheiro / Voucher</span>
+                  <span>Conciliação Diária (Dinheiro)</span>
                 </span>
                 <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-950 text-[#FFC107] font-mono">
                   LOTE DIÁRIO
                 </span>
               </div>
-              <p className="text-[10px] text-neutral-400 leading-relaxed">
-                As viagens em dinheiro declaradas pelos motoristas são confrontadas com o livro-razão central. A comissão de 15% é debitada da carteira e o lote é arquivado com hash imutável.
-              </p>
 
               {reconcileSuccess && (
                 <div className="p-2 rounded-xl bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-[11px] flex items-center gap-1.5">
@@ -669,9 +652,6 @@ export const FounderOpsApp: React.FC = () => {
                   ACID
                 </span>
               </div>
-              <p className="text-[10px] text-neutral-400 font-sans leading-relaxed">
-                PostgreSQL como única fonte contábil. Split 85% Motorista / 15% Plataforma com rastreabilidade completa.
-              </p>
 
               <div className="grid grid-cols-2 gap-2 text-[10px]">
                 <div className="bg-neutral-900 p-2 rounded-xl border border-neutral-800">
@@ -747,11 +727,6 @@ export const FounderOpsApp: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
-
-      {/* Ops Footer */}
-      <div className="p-2.5 bg-neutral-950 border-t border-neutral-800 shrink-0 text-center text-[10px] text-neutral-500 font-mono">
-        RIDING.ao Superadmin • Telemetria Operacional
       </div>
     </div>
   );

@@ -43,25 +43,20 @@ export const UnifiedShellExperience: React.FC = () => {
   } = useSystem();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* 1. Header & Architecture V2 Notice */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107] shadow-inner">
-                <Layers className="w-5 h-5" />
-              </span>
-              <h2 className="text-lg font-bold text-white">
-                V2 — Unified Shell & Architecture Baseada em Capacidades
-              </h2>
-            </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              O aplicativo nunca pergunta seu papel. A UI nasce diretamente das <strong>permissões atômicas</strong> resolvidas pelo Firebase Auth &amp; Shell.
-            </p>
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-[#005A2B] text-[#FFC107] shadow-inner">
+              <Layers className="w-4 h-4" />
+            </span>
+            <h2 className="text-base font-bold text-white">
+              V2 — Unified Shell & Capacidades
+            </h2>
           </div>
 
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-emerald-950/60 border border-emerald-600/40 text-xs font-semibold text-emerald-300">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-600/40 text-xs font-semibold text-emerald-300">
             <Shield className="w-4 h-4 text-[#FFC107]" />
             <span>SUPER_ADMIN Verificado</span>
           </div>
@@ -69,26 +64,26 @@ export const UnifiedShellExperience: React.FC = () => {
       </div>
 
       {/* 3. The 6-Stage OS Lifecycle Visualization */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-neutral-400 uppercase tracking-wider">
-            Fluxo de Execução do Unified Shell
+            Fluxo Unified Shell
           </span>
-          <span className="text-[11px] font-mono text-emerald-400">Zero "ifs" de Role no código</span>
+          <span className="text-[11px] font-mono text-emerald-400">Zero Role Hardcode</span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {[
-            { step: '1', title: 'Unified Shell', desc: 'Single Entry Point' },
-            { step: '2', title: 'Splash Engine', desc: 'AOT Init (<1s SLA)' },
-            { step: '3', title: 'Session Discovery', desc: 'Token JWT / Device' },
-            { step: '4', title: 'Identity Resolver', desc: 'Resolve Capacidades' },
-            { step: '5', title: 'Module Registry', desc: 'Filtra Permissões' },
-            { step: '6', title: 'Dynamic UI', desc: 'Renderiza Widgets' }
-          ].map((item, idx) => (
+            { step: '1', title: 'Unified Shell', desc: 'Single Entry' },
+            { step: '2', title: 'Splash Engine', desc: 'AOT Init (<1s)' },
+            { step: '3', title: 'Session Discovery', desc: 'JWT / Device' },
+            { step: '4', title: 'Identity Resolver', desc: 'Capacidades' },
+            { step: '5', title: 'Module Registry', desc: 'Permissões' },
+            { step: '6', title: 'Dynamic UI', desc: 'Widgets' }
+          ].map((item) => (
             <div
               key={item.step}
-              className="bg-neutral-950 border border-neutral-800 rounded-2xl p-3 text-center space-y-1 relative"
+              className="bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-center space-y-0.5"
             >
               <span className="w-5 h-5 mx-auto bg-[#005A2B] text-[#FFC107] rounded-full flex items-center justify-center font-mono text-[10px] font-bold">
                 {item.step}
@@ -101,22 +96,22 @@ export const UnifiedShellExperience: React.FC = () => {
       </div>
 
       {/* 4. Identity Resolver Simulation & Presets */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Left: Identity Selector */}
-        <div className="lg:col-span-4 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="lg:col-span-4 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 shadow-xl">
           <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
             <span className="text-xs font-bold text-neutral-400 uppercase">Simular Identidade</span>
             <Users className="w-4 h-4 text-[#FFC107]" />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {PRESET_IDENTITIES.map((profile) => {
               const isSelected = currentIdentity.id === profile.id;
               return (
                 <button
                   key={profile.id}
                   onClick={() => switchIdentity(profile)}
-                  className={`w-full text-left p-3.5 rounded-2xl border transition-all ${
+                  className={`w-full text-left p-2.5 rounded-xl border transition-all ${
                     isSelected
                       ? 'bg-[#005A2B] border-emerald-500 text-white shadow-md ring-2 ring-emerald-400/30'
                       : 'bg-neutral-950 border-neutral-800 text-neutral-300 hover:bg-neutral-800'
@@ -138,16 +133,13 @@ export const UnifiedShellExperience: React.FC = () => {
                       {profile.type}
                     </span>
                   </div>
-                  <p className={`text-[11px] mt-1 line-clamp-1 ${isSelected ? 'text-emerald-100' : 'text-neutral-500'}`}>
-                    {profile.description}
-                  </p>
                 </button>
               );
             })}
           </div>
 
           {/* Current Profile Card */}
-          <div className="bg-neutral-950 p-4 rounded-2xl border border-neutral-800 space-y-2 text-xs">
+          <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800 space-y-1 text-xs">
             <div className="text-neutral-400 text-[10px] uppercase font-mono">Sessão Carregada:</div>
             <div className="font-bold text-white text-sm">{currentIdentity.name}</div>
             <div className="text-neutral-400 text-[11px]">Email: {currentIdentity.emailMasked}</div>
@@ -156,30 +148,25 @@ export const UnifiedShellExperience: React.FC = () => {
         </div>
 
         {/* Right: Atomic Capability Matrix (RBAC) */}
-        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-neutral-800">
-            <div>
-              <span className="text-xs font-bold text-neutral-400 uppercase">
-                Matriz de Permissões Atômicas (13)
-              </span>
-              <p className="text-xs text-neutral-500">
-                Clique para alternar permissões e ver os módulos surgirem/sumirem da UI dinamicamente.
-              </p>
-            </div>
+            <span className="text-xs font-bold text-neutral-400 uppercase">
+              Matriz de Permissões Atômicas (13)
+            </span>
 
-            <div className="text-xs font-mono text-emerald-400 bg-neutral-950 px-3 py-1 rounded-xl border border-neutral-800">
+            <div className="text-xs font-mono text-emerald-400 bg-neutral-950 px-2.5 py-1 rounded-lg border border-neutral-800">
               Ativas: <strong>{activePermissions.length} / 13</strong>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-[340px] overflow-y-auto pr-1">
             {OFFICIAL_PERMISSIONS_CATALOG.map((perm) => {
               const isActive = hasPermission(perm.id);
               return (
                 <button
                   key={perm.id}
                   onClick={() => togglePermission(perm.id)}
-                  className={`p-3 rounded-2xl border text-left transition-all ${
+                  className={`p-2.5 rounded-xl border text-left transition-all ${
                     isActive
                       ? 'bg-emerald-950/50 border-emerald-600 text-white shadow-sm'
                       : 'bg-neutral-950 border-neutral-800 text-neutral-500 hover:text-neutral-300'
@@ -193,7 +180,7 @@ export const UnifiedShellExperience: React.FC = () => {
                       <Lock className="w-3.5 h-3.5 text-neutral-600 shrink-0" />
                     )}
                   </div>
-                  <div className="text-[10px] text-neutral-400 mt-1 font-sans truncate">{perm.name}</div>
+                  <div className="text-[10px] text-neutral-400 mt-0.5 font-sans truncate">{perm.name}</div>
                 </button>
               );
             })}
@@ -202,17 +189,12 @@ export const UnifiedShellExperience: React.FC = () => {
       </div>
 
       {/* 5. Module Registry & Dynamically Loaded Modules */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-neutral-800">
-          <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Sliders className="w-5 h-5 text-[#FFC107]" />
-              <span>Module Registry & Interface Montada em Tempo Real</span>
-            </h3>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              Se o usuário não tem a permissão, o módulo <strong>nem sequer é instanciado</strong>.
-            </p>
-          </div>
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-neutral-800">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-[#FFC107]" />
+            <span>Module Registry (Tempo Real)</span>
+          </h3>
 
           <div className="text-xs font-mono text-neutral-400">
             Módulos Carregados:{' '}
@@ -224,7 +206,7 @@ export const UnifiedShellExperience: React.FC = () => {
         </div>
 
         {/* Modules Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {SYSTEM_MODULES.map((mod) => {
             const isLoaded = mod.requiredPermissions.every((p) => hasPermission(p));
             return (
@@ -288,9 +270,9 @@ export const UnifiedShellExperience: React.FC = () => {
       </div>
 
       {/* 6. Active Interactive Widgets preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* Widget 1: Mobility Simulator Link */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 shadow-xl">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-white flex items-center gap-2">
               <Car className="w-4 h-4 text-emerald-400" />
@@ -299,21 +281,17 @@ export const UnifiedShellExperience: React.FC = () => {
             <span className="text-xs font-mono text-[#FFC107]">Cap. 5 / 7</span>
           </div>
 
-          <p className="text-xs text-neutral-300 leading-relaxed">
-            Execute o ciclo de ponta a ponta: solicitação de passageiro em Luanda, matching em sub-100ms, recepção pelo motorista (15s), GPS adaptativo e liquidação financeira.
-          </p>
-
           <button
             onClick={() => setActiveTab('simulator')}
-            className="w-full py-2.5 rounded-2xl bg-[#005A2B] hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md"
+            className="w-full py-2 rounded-xl bg-[#005A2B] hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-md"
           >
-            <span>Abrir Simulador Dual Flutter</span>
+            <span>Abrir Simulador Dual (Web/PWA)</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
 
         {/* Widget 2: Matching Engine SLA */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 shadow-xl">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-white flex items-center gap-2">
               <Cpu className="w-4 h-4 text-[#FFC107]" />
@@ -322,13 +300,9 @@ export const UnifiedShellExperience: React.FC = () => {
             <span className="text-xs font-mono text-emerald-400">SLA &lt; 100ms</span>
           </div>
 
-          <p className="text-xs text-neutral-300 leading-relaxed">
-            Algoritmo sem Machine Learning no caminho crítico. 50% Distância, 25% Avaliação, 20% ETA e 5% Velocidade calculados em memória uvloop.
-          </p>
-
           <button
             onClick={() => setActiveTab('matching')}
-            className="w-full py-2.5 rounded-2xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+            className="w-full py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-bold text-xs flex items-center justify-center gap-2 transition-all"
           >
             <span>Inspecionar Algoritmo & Pesos</span>
             <ArrowRight className="w-4 h-4" />

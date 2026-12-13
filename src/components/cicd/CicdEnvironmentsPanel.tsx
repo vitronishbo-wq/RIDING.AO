@@ -72,23 +72,20 @@ export const CicdEnvironmentsPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-indigo-950/60 border border-indigo-500/50 flex items-center justify-center text-indigo-400">
             <Workflow className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
               18. CI/CD & Ambientes Soberanos
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
                 Ritual de 4 Etapas
               </span>
             </h2>
-            <p className="text-xs text-neutral-400">
-              Pipeline de entrega contínua: Google AI Studio → GitHub → Render + Firebase Hosting
-            </p>
           </div>
         </div>
 
@@ -125,7 +122,7 @@ export const CicdEnvironmentsPanel: React.FC = () => {
       )}
 
       {/* 4-Step Deployment Ritual Visualizer */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-[#FFC107]" />
@@ -159,20 +156,17 @@ export const CicdEnvironmentsPanel: React.FC = () => {
       </div>
 
       {/* Feature Flags & Rollback Controls */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {/* Feature Flags */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-3">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-2.5">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Flame className="w-4 h-4 text-amber-400" />
             <span>Feature Flags em Tempo Real (Hot-Reload)</span>
           </h3>
-          <p className="text-xs text-neutral-400">
-            Ativação ou desativação de módulos do sistema sem necessidade de reinício ou recompilação.
-          </p>
 
-          <div className="space-y-2 pt-2">
+          <div className="space-y-2 pt-1">
             {Object.entries(featureFlags).map(([key, val]) => (
-              <div key={key} className="flex items-center justify-between p-2.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs">
+              <div key={key} className="flex items-center justify-between p-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs">
                 <span className="text-neutral-200 font-mono">{key}</span>
                 <button
                   onClick={() => toggleFlag(key as keyof typeof featureFlags)}
@@ -188,19 +182,19 @@ export const CicdEnvironmentsPanel: React.FC = () => {
         </div>
 
         {/* Deploy Actions & Rollback */}
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-2">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3 flex flex-col justify-between">
+          <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <RotateCcw className="w-4 h-4 text-red-400" />
               <span>Controlo de Versões & Rollback Imediato</span>
             </h3>
-            <p className="text-xs text-neutral-400">
-              Versão atual implantada: <strong className="text-emerald-400 font-mono">v1.0.5-enterprise-frozen</strong>.
-              Em caso de anomalia crítica, o botão de Rollback restaura o bundle anterior imediatamente no proxy de tráfego.
-            </p>
           </div>
 
-          <div className="space-y-3 bg-neutral-950 p-4 rounded-xl border border-neutral-800">
+          <div className="space-y-2.5 bg-neutral-950 p-3.5 rounded-xl border border-neutral-800">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-neutral-400">Versão Ativa:</span>
+              <strong className="text-emerald-400">v1.0.5-enterprise-frozen</strong>
+            </div>
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-neutral-400">Ambiente Alvo:</span>
               <strong className="text-amber-400">{activeEnvironment}</strong>

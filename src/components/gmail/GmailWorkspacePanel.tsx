@@ -167,9 +167,6 @@ export const GmailWorkspacePanel: React.FC = () => {
                 API v1
               </span>
             </div>
-            <p className="text-[11px] text-neutral-400 font-mono">
-              Envio e Gestão Oficial de Recibos, Notificações de Pagamento e Comunicação com Usuários de Luanda
-            </p>
           </div>
         </div>
 
@@ -182,7 +179,8 @@ export const GmailWorkspacePanel: React.FC = () => {
               <button
                 onClick={handleLogout}
                 className="ml-2 text-neutral-400 hover:text-red-400 transition-colors p-1"
-                title="Desconectar do Gmail"
+                title="Desconectar Gmail"
+                aria-label="Desconectar Gmail"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -221,15 +219,12 @@ export const GmailWorkspacePanel: React.FC = () => {
 
       {/* Main Workspace Body */}
       {!isAuthenticated ? (
-        <div className="py-12 px-4 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-neutral-800 border border-neutral-700 flex items-center justify-center text-neutral-400">
-            <Mail className="w-6 h-6 text-red-400" />
+        <div className="py-6 px-4 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-xl bg-neutral-800 border border-neutral-700 flex items-center justify-center text-neutral-400">
+            <Mail className="w-5 h-5 text-red-400" />
           </div>
-          <div className="max-w-md mx-auto space-y-1">
+          <div className="max-w-md mx-auto">
             <h3 className="text-sm font-bold text-white">Conectar ao Google Workspace</h3>
-            <p className="text-xs text-neutral-400">
-              Autentique-se com sua conta Google para enviar recibos oficiais do RIDING.ao, despachar notificações e consultar a caixa de entrada de suporte.
-            </p>
           </div>
           <div className="flex justify-center">
             <button
@@ -268,7 +263,8 @@ export const GmailWorkspacePanel: React.FC = () => {
                 onClick={() => loadInbox(searchQuery)}
                 disabled={isLoadingMessages}
                 className="p-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-lg text-xs transition-colors"
-                title="Recarregar Caixa de Entrada"
+                title="Atualizar e-mails"
+                aria-label="Atualizar e-mails"
               >
                 <RefreshCw className={`w-4 h-4 ${isLoadingMessages ? 'animate-spin text-emerald-400' : ''}`} />
               </button>

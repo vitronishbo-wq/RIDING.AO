@@ -56,7 +56,7 @@ export const Header: React.FC = () => {
       icon: Layers,
       badge: escalationSession.isActive ? `Founder (${escalationSession.remainingSeconds}s)` : 'V2.0'
     },
-    { id: 'simulator', label: 'Simulador Dual (Flutter)', icon: Smartphone, badge: activeTrip ? 'Viagem Ativa' : undefined },
+    { id: 'simulator', label: 'Simulador Dual (Web/PWA)', icon: Smartphone, badge: activeTrip ? 'Viagem Ativa' : undefined },
     { id: 'constitution', label: 'Constituição (15 Caps)', icon: BookOpen, badge: 'FROZEN' },
     { id: 'matching', label: 'Motor de Matching', icon: Cpu, badge: `${lastMatchingLatencyMs}ms` },
     { id: 'topology', label: 'Topologia & Rede', icon: Network },

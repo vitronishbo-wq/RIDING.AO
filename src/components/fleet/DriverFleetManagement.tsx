@@ -190,23 +190,20 @@ export const DriverFleetManagement: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-[#FFC107]/20 border border-[#FFC107]/40 flex items-center justify-center text-[#FFC107]">
             <Car className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
               15. Motoristas & Gestão de Frota
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-[#FFC107]/10 text-[#FFC107] border border-[#FFC107]/30">
                 Cap. 09 Padrões Soberanos
               </span>
             </h2>
-            <p className="text-xs text-neutral-400">
-              Onboarding, inspeções técnicas, homologação documental e auditoria de desempenho
-            </p>
           </div>
         </div>
 
@@ -285,16 +282,13 @@ export const DriverFleetManagement: React.FC = () => {
       {selectedTab === 'REGISTER_AUTH' && (
         <form
           onSubmit={(e) => void handleRegisterFirebaseDriver(e)}
-          className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 space-y-4"
+          className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3"
         >
-          <div className="space-y-1">
+          <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Mail className="w-4 h-4 text-[#FFC107]" />
               <span>Criar Conta Isolada de Motorista (Firebase Auth + Verificação de E-mail)</span>
             </h3>
-            <p className="text-xs text-neutral-400">
-              Cria a conta no Firebase Auth sem terminar a sua sessão de Super Admin, envia automaticamente o link de verificação por e-mail e isola carteira e corridas no Firestore.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -389,24 +383,21 @@ export const DriverFleetManagement: React.FC = () => {
 
       {/* Onboarding / Queue View */}
       {selectedTab === 'ONBOARDING' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Real Firestore Progressive Onboarding Drivers */}
           {liveDrivers.length > 0 && (
             <div className="space-y-2.5">
-              <div className="bg-neutral-900 border border-emerald-500/30 rounded-xl p-4">
-                <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-2">
+              <div className="bg-neutral-900 border border-emerald-500/30 rounded-xl p-3">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
                   <span>Motoristas Reais — Funil Progressivo (Firestore)</span>
                 </h3>
-                <p className="text-xs text-neutral-400">
-                  Revise documentos submetidos (Livrete, BI, Carta) e ative o selo Verificado com 1 clique.
-                </p>
               </div>
 
               {liveDrivers.map((drv) => (
                 <div
                   key={drv.uid}
-                  className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
+                  className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -499,16 +490,13 @@ export const DriverFleetManagement: React.FC = () => {
             </div>
           )}
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
-            <h3 className="text-sm font-bold text-white mb-1">Candidaturas Submetidas & Verificação de Documentos</h3>
-            <p className="text-xs text-neutral-400">
-              Validação de Carta de Condução Profissional (Ligeiro/Pesado), Registo Criminal e Livrete do Veículo.
-            </p>
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3">
+            <h3 className="text-sm font-bold text-white">Candidaturas Submetidas & Verificação de Documentos</h3>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-1 gap-2.5">
             {applications.map((app) => (
-              <div key={app.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+              <div key={app.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-bold text-white bg-neutral-950 px-2 py-0.5 rounded border border-neutral-800">
@@ -608,7 +596,7 @@ export const DriverFleetManagement: React.FC = () => {
 
       {/* Inspections View */}
       {selectedTab === 'INSPECTIONS' && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span>Critérios de Inspeção Técnica Veicular (Portaria DNV Luanda)</span>
@@ -645,6 +633,7 @@ export const DriverFleetManagement: React.FC = () => {
                 type="button"
                 onClick={() => setDocPreview(null)}
                 className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800"
+                title="Fechar pré-visualização"
                 aria-label="Fechar pré-visualização"
               >
                 <X className="w-4 h-4" />

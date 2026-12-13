@@ -152,7 +152,14 @@ service cloud.firestore {
 
     match /settlements/{settlementId} {
       allow read: if isSuperAdmin();
-      allow write: if false;
+      allow create: if isSuperAdmin() &&
+        isValidId(settlementId) &&
+        incoming().driverId is string &&
+        incoming().amountAOA is number &&
+        incoming().amountAOA > 0 &&
+        incoming().actorEmail is string &&
+        incoming().actorEmail.lower() == 'silajunho@gmail.com';
+      allow update, delete: if false;
     }
 
     // =========================================================================
@@ -175,7 +182,12 @@ service cloud.firestore {
 
     match /audit_logs/{logId} {
       allow read: if isSuperAdmin();
-      allow write: if false;
+      allow create: if isSuperAdmin() &&
+        isValidId(logId) &&
+        incoming().actorEmail is string &&
+        incoming().actorEmail.lower() == 'silajunho@gmail.com' &&
+        incoming().action is string;
+      allow update, delete: if false;
     }
 
     match /admins/{adminId} {
@@ -227,7 +239,11 @@ service cloud.firestore {
 
     match /settings/{settingId} {
       allow read: if true;
-      allow write: if false;
+      allow create, update: if isSuperAdmin() &&
+        isValidId(settingId) &&
+        incoming().minRideFloorAOA is number &&
+        incoming().minRideFloorAOA >= 500;
+      allow delete: if false;
     }
 
     match /system_config/{configId} {
@@ -238,7 +254,7 @@ service cloud.firestore {
     // Partilha "Viaja Comigo" via WhatsApp (get por ID único, sem listagem pública)
     match /live_shares/{shareId} {
       allow get: if isValidId(shareId) && shareId.size() >= 8;
-      allow list: if false;
+      allow list: if isSuperAdmin();
       allow create, update: if isValidId(shareId) &&
         shareId.size() >= 8 &&
         incoming().keys().hasOnly([

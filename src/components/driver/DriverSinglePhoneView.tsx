@@ -1,23 +1,36 @@
 import React from 'react';
 import { DriverProductionCockpit } from './DriverProductionCockpit';
 import { useSystem } from '../../context/SystemContext';
-import { ArrowLeft, LogOut } from 'lucide-react';
+import { ArrowLeft, LogOut, Shield } from 'lucide-react';
 
 export const DriverSinglePhoneView: React.FC = () => {
-  const { returnToPublicView, logoutAccount } = useSystem();
+  const { returnToPublicView, logoutAccount, resolvedAuthRole, setShellMode } = useSystem();
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[100dvh] w-full bg-neutral-950 sm:py-4 animate-in fade-in duration-200">
       {/* Desktop external return helper bar (Cockpit itself also includes an in-screen Passageiro button) */}
-      <div className="hidden sm:flex w-full max-w-[390px] mb-2.5 items-center justify-between px-1">
-        <button
-          type="button"
-          onClick={returnToPublicView}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 hover:text-white text-xs font-semibold transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Voltar ao Passageiro</span>
-        </button>
+      <div className="hidden sm:flex w-full max-w-[390px] mb-2.5 items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={returnToPublicView}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-200 hover:text-white text-xs font-semibold transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Passageiro</span>
+          </button>
+
+          {resolvedAuthRole === 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={() => setShellMode('master_ecosystem')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#005A2B]/80 hover:bg-[#005A2B] border border-emerald-500/30 text-white text-xs font-semibold transition-colors"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#FFC107]" />
+              <span>Admin</span>
+            </button>
+          )}
+        </div>
 
         <button
           type="button"

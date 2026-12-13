@@ -62,23 +62,20 @@ export const SecurityAntiFraudPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 animate-in fade-in duration-200">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-red-950/60 border border-red-500/50 flex items-center justify-center text-red-400">
             <ShieldCheck className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
               16. Segurança & Anti-Fraude
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-red-500/10 text-red-400 border border-red-500/30">
                 Zero Client Write Enforced
               </span>
             </h2>
-            <p className="text-xs text-neutral-400">
-              MFA, sessões ativas, detecção de GPS Spoofing, rate limiting e contenção de privilégios
-            </p>
           </div>
         </div>
 
@@ -132,10 +129,10 @@ export const SecurityAntiFraudPanel: React.FC = () => {
 
       {/* SESSIONS SUB-TAB */}
       {activeSubTab === 'SESSIONS' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {managedCredentials.map((cred) => (
-              <div key={cred.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-3">
+              <div key={cred.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
                   <div className="flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-[#FFC107]" />
@@ -202,9 +199,9 @@ export const SecurityAntiFraudPanel: React.FC = () => {
 
       {/* ANOMALIES SUB-TAB */}
       {activeSubTab === 'ANOMALIES' && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {securityIncidents.map((inc) => (
-            <div key={inc.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 flex flex-wrap items-start justify-between gap-4">
+            <div key={inc.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 max-w-2xl">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs font-bold text-red-400 bg-red-950/80 px-2 py-0.5 rounded border border-red-800">
@@ -228,7 +225,7 @@ export const SecurityAntiFraudPanel: React.FC = () => {
 
       {/* RATE LIMITING */}
       {activeSubTab === 'RATE_LIMITS' && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Activity className="w-4 h-4 text-emerald-400" />
             <span>Configurações Ativas do WAF e Rate Limiter (Token Bucket Luanda)</span>

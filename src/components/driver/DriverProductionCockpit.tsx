@@ -34,6 +34,7 @@ import {
   Phone,
   Power,
   RefreshCw,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Upload,
@@ -67,6 +68,7 @@ export const DriverProductionCockpit: React.FC = () => {
     toggleDriverOnline,
     isGpsSignalLost,
     returnToPublicView,
+    setShellMode,
     logoutAccount,
     cancelTrip
   } = useSystem();
@@ -686,16 +688,30 @@ export const DriverProductionCockpit: React.FC = () => {
 
       {/* 2. TOP MINIMAL OVERLAY BAR (Back to Passenger + Isolated Driver Wallet + Voice + Logout) */}
       <div className="relative z-20 px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-gradient-to-b from-[#070B11]/90 via-[#070B11]/60 to-transparent">
-        {/* Return to Commercial Public Passenger Screen */}
-        <button
-          type="button"
-          onClick={returnToPublicView}
-          className="min-h-[44px] px-3 rounded-xl bg-[#0D131D]/90 hover:bg-[#172130] border border-white/15 text-neutral-100 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-colors whitespace-nowrap shrink-0"
-          aria-label="Voltar ao painel público do passageiro"
-        >
-          <ArrowLeft className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Passageiro</span>
-        </button>
+        {/* Return to Commercial Public Passenger Screen (+ Quick Admin switch for Super Admin / DEV) */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={returnToPublicView}
+            className="min-h-[44px] px-3 rounded-xl bg-[#0D131D]/90 hover:bg-[#172130] border border-white/15 text-neutral-100 text-xs font-semibold flex items-center gap-1.5 backdrop-blur-md transition-colors whitespace-nowrap shrink-0"
+            aria-label="Voltar ao painel público do passageiro"
+          >
+            <ArrowLeft className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Passageiro</span>
+          </button>
+
+          {resolvedAuthRole === 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={() => setShellMode('master_ecosystem')}
+              className="sm:hidden min-h-[44px] w-11 rounded-xl bg-[#005A2B]/90 hover:bg-[#005A2B] border border-emerald-400/35 text-[#FFC107] flex items-center justify-center backdrop-blur-md transition-colors shrink-0"
+              aria-label="Abrir Painel Admin"
+              title="Abrir Painel Admin"
+            >
+              <Shield className="w-4 h-4" />
+            </button>
+          )}
+        </div>
 
         {/* Discreet Isolated Wallet & Own Trips Trigger */}
         <button

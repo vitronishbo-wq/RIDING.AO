@@ -234,9 +234,6 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
                 Workspace API v1
               </span>
             </div>
-            <p className="text-[11px] text-neutral-400 font-mono">
-              Comunicação em Tempo Real, Alertas de Frota em Luanda e Despacho Operacional
-            </p>
           </div>
         </div>
 
@@ -249,7 +246,8 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
               <button
                 onClick={handleLogout}
                 className="ml-2 text-neutral-400 hover:text-red-400 transition-colors p-1"
-                title="Desconectar do Google Chat"
+                title="Desconectar Chat"
+                aria-label="Desconectar Chat"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -288,15 +286,12 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
 
       {/* Main Workspace Body */}
       {!isAuthenticated ? (
-        <div className="py-12 px-4 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-neutral-800 border border-neutral-700 flex items-center justify-center text-neutral-400">
-            <MessageSquare className="w-6 h-6 text-emerald-400" />
+        <div className="py-6 px-4 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-xl bg-neutral-800 border border-neutral-700 flex items-center justify-center text-neutral-400">
+            <MessageSquare className="w-5 h-5 text-emerald-400" />
           </div>
-          <div className="max-w-md mx-auto space-y-1">
+          <div className="max-w-md mx-auto">
             <h3 className="text-sm font-bold text-white">Conectar ao Google Chat</h3>
-            <p className="text-xs text-neutral-400">
-              Autentique-se com sua conta corporativa Google Workspace para gerenciar espaços operacionais do RIDING.ao, despachar notificações e coordenar a frota de Luanda.
-            </p>
           </div>
           <div className="flex justify-center">
             <button
@@ -327,7 +322,6 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
                 <button
                   onClick={() => setShowCreateSpaceModal(true)}
                   className="p-1 bg-[#005A2B] hover:bg-[#004722] text-white rounded text-xs flex items-center gap-1 font-mono px-2 py-0.5"
-                  title="Criar novo espaço operacional"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Novo</span>
@@ -336,7 +330,8 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
                   onClick={loadSpaces}
                   disabled={isLoadingSpaces}
                   className="p-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-xs"
-                  title="Recarregar Espaços"
+                  title="Atualizar espaços"
+                  aria-label="Atualizar espaços"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSpaces ? 'animate-spin text-emerald-400' : ''}`} />
                 </button>
@@ -406,7 +401,6 @@ export const GoogleChatWorkspacePanel: React.FC = () => {
                   onClick={() => selectedSpace && loadMessages(selectedSpace.name)}
                   disabled={!selectedSpace || isLoadingMessages}
                   className="p-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-xs flex items-center gap-1 px-2 font-mono"
-                  title="Atualizar mensagens"
                 >
                   <RefreshCw className={`w-3 h-3 ${isLoadingMessages ? 'animate-spin text-emerald-400' : ''}`} />
                   <span>Atualizar</span>

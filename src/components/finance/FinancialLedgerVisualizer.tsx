@@ -164,14 +164,11 @@ export const FinancialLedgerVisualizer: React.FC = () => {
                     ? 'bg-red-500/20 text-red-300 border border-red-500/40'
                     : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                 }`}
-                title="Clique para alternar entre Sandbox e Produção"
+                title="Alternar ambiente"
               >
-                ENV: {appyPayEnv} (clique p/ alternar)
+                ENV: {appyPayEnv}
               </span>
             </div>
-            <p className="text-[11px] text-neutral-400 font-mono">
-              Backend Render (Autoridade Única) • Firestore (Persistência Operacional) • PostgreSQL (Ledger Imutável)
-            </p>
           </div>
         </div>
 
@@ -393,9 +390,6 @@ export const FinancialLedgerVisualizer: React.FC = () => {
       {/* VIEW 2: WEBHOOKS & IDEMPOTÊNCIA */}
       {activeTab === 'webhooks' && (
         <div className="space-y-3">
-          <div className="text-[11px] text-neutral-400 font-mono">
-            Processamento de Webhooks no Backend: Validação de assinatura HMAC, deduplicação estrita por <code>eventId</code> e idempotência por <code>merchantTransactionID</code>.
-          </div>
           <div className="overflow-x-auto border border-neutral-800 rounded">
             <table className="w-full text-left text-xs border-collapse font-mono">
               <thead className="bg-neutral-900 text-neutral-400 text-[11px] border-b border-neutral-800">
@@ -465,9 +459,6 @@ export const FinancialLedgerVisualizer: React.FC = () => {
       {/* VIEW 3: LIVRO-RAZÃO IMUTÁVEL (POSTGRESQL DOUBLE-ENTRY) */}
       {activeTab === 'ledger' && (
         <div className="space-y-3">
-          <div className="text-[11px] text-neutral-400 font-mono">
-            Partida Dobrada Imutável: Segregação automática de 85% Motorista, 15% Comissão RIDING.ao e identificação do canal de liquidação.
-          </div>
           <div className="overflow-x-auto border border-neutral-800 rounded">
             <table className="w-full text-left text-xs border-collapse font-mono">
               <thead className="bg-neutral-900 text-neutral-400 text-[11px] border-b border-neutral-800">
@@ -527,10 +518,7 @@ export const FinancialLedgerVisualizer: React.FC = () => {
       {/* VIEW 4: CONCILIAÇÃO APPYPAY ↔ FIRESTORE/LEDGER */}
       {activeTab === 'reconciliation' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="text-[11px] text-neutral-400 font-mono">
-              Reconciliação batch automatizada entre extrato do Gateway AppyPay e Lançamentos no Firestore/Ledger.
-            </div>
+          <div className="flex items-center justify-end">
             <button
               onClick={handleRunRecon}
               className="px-2.5 py-1 bg-[#005A2B] hover:bg-[#004722] text-white rounded text-xs font-mono flex items-center gap-1"
@@ -604,9 +592,6 @@ export const FinancialLedgerVisualizer: React.FC = () => {
       {/* VIEW 5: POLÍTICAS COMERCIAIS RIDING.AO */}
       {activeTab === 'policy' && (
         <form onSubmit={handleSavePolicy} className="space-y-3">
-          <div className="text-[11px] text-neutral-400 font-mono">
-            Configuração de parâmetros comerciais soberanos do RIDING.ao. Totalmente isolados dos adaptadores de gateway.
-          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="bg-neutral-900 border border-neutral-800 rounded p-2.5 space-y-1">
               <label className="text-[11px] text-neutral-400 font-mono">Piso Mínimo de Corrida (AOA)</label>
@@ -661,18 +646,13 @@ export const FinancialLedgerVisualizer: React.FC = () => {
 
       {/* VIEW 6: CONTROLE DE CUSTOS & EFICIÊNCIA OPERACIONAL */}
       {activeTab === 'costs' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-[#FFC107]" />
-                  Matriz de Eliminação de Custos & Otimização de Infraestrutura
-                </h3>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
-                  Estratégias de computação de borda, geocodificação offline e throttling para evitar custos em nuvem.
-                </p>
-              </div>
+              <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+                <Zap className="w-4 h-4 text-[#FFC107]" />
+                Matriz de Eliminação de Custos & Infraestrutura
+              </h3>
               <button
                 onClick={() => {
                   costOptimizer.clearCache();
@@ -797,17 +777,12 @@ export const FinancialLedgerVisualizer: React.FC = () => {
           </div>
 
           {/* MATRIZ DE CACHE ESTRATÉGICO: PERFORMANCE VS CONSISTÊNCIA */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
-              <div>
-                <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
-                  <Database className="w-4 h-4 text-emerald-400" />
-                  Matriz de Cache Estratégico (Equilíbrio Performance & Consistência)
-                </h4>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
-                  Classificação formal de camadas de dados: Cache agressivo onde seguro, Bypass absoluto onde consistência é crítica.
-                </p>
-              </div>
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
+              <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+                <Database className="w-4 h-4 text-emerald-400" />
+                Matriz de Cache Estratégico
+              </h4>
 
               {(() => {
                 const cacheStats = strategicCache.getStats();

@@ -37,9 +37,9 @@ export const MasterEcosystemView: React.FC = () => {
   const [selectedCoreCollection, setSelectedCoreCollection] = useState<'users' | 'drivers' | 'rides' | 'vehicles' | 'transactions' | 'locations' | 'settings'>('users');
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-300">
+    <div className="space-y-3 animate-in fade-in duration-300">
       {/* 4.4 Top Master Control Ribbon */}
-      <div className="bg-neutral-900 border-2 border-[#FFC107]/70 rounded-3xl p-4 sm:p-5 shadow-2xl space-y-4">
+      <div className="bg-neutral-900 border-2 border-[#FFC107]/70 rounded-3xl p-3.5 shadow-2xl space-y-3">
         {/* Row 1: Brand & Direct Action Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
           <div className="flex items-center gap-3">
@@ -171,18 +171,13 @@ export const MasterEcosystemView: React.FC = () => {
 
       {/* 4.6 & 4.7 Essential 7 Firestore Collections Inspector */}
       {expandedInspectView === 'firestore_core' && (
-        <div className="bg-neutral-900 border-2 border-emerald-500/40 rounded-3xl p-5 space-y-4 animate-in fade-in duration-200">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
-            <div>
-              <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-sm text-white">
-                  4.6 — Firestore como Núcleo de Dados (7 Coleções Essenciais)
-                </h3>
-              </div>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                Regra 4.7: Segurança estrita no Firestore. O frontend nunca decide sozinho permissões de leitura/escrita.
-              </p>
+        <div className="bg-neutral-900 border-2 border-emerald-500/40 rounded-3xl p-4 space-y-3 animate-in fade-in duration-200">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-neutral-800">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-emerald-400" />
+              <h3 className="font-bold text-sm text-white">
+                4.6 — Firestore (7 Coleções)
+              </h3>
             </div>
 
             <button
@@ -225,7 +220,7 @@ export const MasterEcosystemView: React.FC = () => {
 
       {/* Map Inspector Drawer */}
       {expandedInspectView === 'map' && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 space-y-3 animate-in fade-in duration-200">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 space-y-2.5 animate-in fade-in duration-200">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
               <MapPin className="w-4 h-4 text-[#FFC107]" />
@@ -243,7 +238,7 @@ export const MasterEcosystemView: React.FC = () => {
       )}
 
       {/* 4.4 & 4.13 THE 3 SMARTPHONES (Responsive: side-by-side on desktop, stack/filter on mobile) */}
-      <div className={`grid gap-6 items-start ${
+      <div className={`grid gap-4 items-start ${
         masterFocusPhone === 'all'
           ? 'grid-cols-1 lg:grid-cols-3'
           : 'grid-cols-1 max-w-md mx-auto'

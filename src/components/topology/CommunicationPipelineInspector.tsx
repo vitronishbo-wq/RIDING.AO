@@ -70,22 +70,19 @@ export const CommunicationPipelineInspector: React.FC = () => {
     : COMMUNICATION_CONTRACTS.filter(c => c.vector === selectedVector);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Top Header Card */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Layers className="w-5 h-5" />
+              <span className="p-1.5 rounded-lg bg-[#005A2B] text-[#FFC107]">
+                <Layers className="w-4 h-4" />
               </span>
-              <h2 className="text-lg font-bold text-white">
+              <h2 className="text-base font-bold text-white">
                 Matriz de Comunicações: Frontend → Backend → Firebase
               </h2>
             </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Topologia de comunicação em 3 vetores auditados: <strong>REST/JSON Gateway</strong>, <strong>gRPC Admin SDK</strong> e <strong>WebSocket Realtime Streams</strong>.
-            </p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -106,8 +103,8 @@ export const CommunicationPipelineInspector: React.FC = () => {
       </div>
 
       {/* 3-Tier Visual Pipeline Flowchart */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-6">
-        <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+        <div className="flex items-center justify-between pb-2.5 border-b border-neutral-800">
           <span className="text-xs font-bold font-mono text-neutral-300 uppercase">
             Fluxo Bidirecional da Arquitetura
           </span>
@@ -117,9 +114,9 @@ export const CommunicationPipelineInspector: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-11 gap-4 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-11 gap-3 items-center">
           {/* Node 1: Frontend Clients */}
-          <div className="lg:col-span-3 p-5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
+          <div className="lg:col-span-3 p-3.5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="p-2 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
                 <Smartphone className="w-5 h-5" />
@@ -158,7 +155,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
           </div>
 
           {/* Node 2: Central Backend Gateway */}
-          <div className="lg:col-span-3 p-5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
+          <div className="lg:col-span-3 p-3.5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107] border border-emerald-500/30">
                 <Server className="w-5 h-5" />
@@ -197,7 +194,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
           </div>
 
           {/* Node 3: Firebase Sovereign Database */}
-          <div className="lg:col-span-3 p-5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-3">
+          <div className="lg:col-span-3 p-3.5 rounded-2xl bg-neutral-950 border border-neutral-800 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="p-2 rounded-xl bg-amber-500/20 text-[#FFC107] border border-amber-500/30">
                 <Database className="w-5 h-5" />
@@ -243,7 +240,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
 
       {/* Live Probe Diagnostic Output */}
       {probeResult && (
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
             <div className="flex items-center gap-2">
               <Activity className="w-5 h-5 text-emerald-400" />
@@ -313,13 +310,10 @@ export const CommunicationPipelineInspector: React.FC = () => {
       )}
 
       {/* Communication Contracts Matrix & Catalog */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-white">Catálogo de Contratos e Protocolos Definidos</h3>
-            <p className="text-xs text-neutral-400">
-              Mapeamento de métodos, garantias de SLA, payloads e estratégias de fallback de cada canal.
-            </p>
+            <h3 className="text-sm font-bold text-white">Catálogo de Contratos e Protocolos Definidos</h3>
           </div>
 
           {/* Filter by Vector */}
@@ -368,7 +362,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
         </div>
 
         {/* Split View: List on left, details on right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           {/* Contracts List */}
           <div className="lg:col-span-5 space-y-2 max-h-[500px] overflow-y-auto pr-1">
             {filteredContracts.map((c) => {
@@ -401,7 +395,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
           </div>
 
           {/* Selected Contract Details */}
-          <div className="lg:col-span-7 bg-neutral-950 border border-neutral-800 rounded-2xl p-5 space-y-4">
+          <div className="lg:col-span-7 bg-neutral-950 border border-neutral-800 rounded-2xl p-3.5 space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <div>
                 <span className="text-[10px] font-mono text-neutral-500 uppercase">{selectedContract.vector}</span>

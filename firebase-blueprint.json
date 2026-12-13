@@ -53,6 +53,10 @@
         "status": { "type": "string", "enum": ["ONLINE", "BUSY", "OFFLINE", "online", "offline", "arriving", "in_trip"] },
         "accountStatus": { "type": "string", "enum": ["active", "pending_verification", "blocked", "suspended"] },
         "walletBalanceAOA": { "type": "number", "description": "Isolated driver earnings balance in AOA" },
+        "commissionDebtAOA": { "type": "number", "description": "Unsettled 15% cash commission debt owed to platform in AOA" },
+        "cashCreditLimitAOA": { "type": "number", "description": "Maximum cash commission debt limit before dispatch block" },
+        "lastCashSettlementAt": { "type": "string", "format": "date-time" },
+        "correctionNote": { "type": "string", "description": "Super Admin document correction request note" },
         "rating": { "type": "number", "description": "Driver rating (1-5)" },
         "completedTrips": { "type": "number", "description": "Total completed rides" },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -156,12 +160,52 @@
       "properties": {
         "id": { "type": "string", "description": "Setting ID" },
         "minRideFloorAOA": { "type": "number", "description": "Piso mínimo comercial (500 AOA)" },
+        "baseFareAOA": { "type": "number", "description": "Tarifa base de arranque" },
+        "perKmFareAOA": { "type": "number", "description": "Preço por km em AOA" },
+        "perMinuteFareAOA": { "type": "number", "description": "Preço por minuto em AOA" },
+        "dynamicMultiplier": { "type": "number", "description": "Multiplicador dinâmico atual" },
+        "defaultCashCreditLimitAOA": { "type": "number", "description": "Limite padrão de dívida de comissão em dinheiro (AOA)" },
         "commissionPercentage": { "type": "number", "description": "Platform commission (15%)" },
         "driverSharePercentage": { "type": "number", "description": "Driver share (85%)" },
         "gpoTimeoutSeconds": { "type": "number", "description": "GPO push timeout (90s)" },
-        "refExpirationHours": { "type": "number", "description": "Multicaixa reference validity (72h)" }
+        "refExpirationHours": { "type": "number", "description": "Multicaixa reference validity (72h)" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
       },
-      "required": ["id"]
+      "required": ["id", "minRideFloorAOA"]
+    },
+    "CashSettlement": {
+      "title": "CashSettlement",
+      "description": "Immutable cash commission deposit/liquidation record entered by Super Admin",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverName": { "type": "string" },
+        "amountAOA": { "type": "number" },
+        "previousDebtAOA": { "type": "number" },
+        "remainingDebtAOA": { "type": "number" },
+        "referenceNote": { "type": "string" },
+        "actorEmail": { "type": "string", "format": "email" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "driverId", "amountAOA", "actorEmail", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable RBAC audit trail for Super Admin operational actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["DRIVER", "RIDE", "CASH", "RULES", "SHARE"] },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string", "format": "email" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "targetType", "targetId", "actorEmail", "createdAt"]
     },
     "LiveShare": {
       "title": "LiveShare",
@@ -234,6 +278,14 @@
     "/settings/{settingId}": {
       "schema": "Setting",
       "description": "[TIER 1 - TRANSACTIONAL] Stores sovereign platform policies"
+    },
+    "/settlements/{settlementId}": {
+      "schema": "CashSettlement",
+      "description": "[TIER 1 - TRANSACTIONAL] Immutable cash commission settlement deposits"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "[TIER 2 - SOVEREIGN] Immutable Super Admin RBAC audit logs"
     }
   }
 }

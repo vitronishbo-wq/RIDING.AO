@@ -73,7 +73,7 @@ export const DriverApp: React.FC = () => {
         </div>
       </div>
 
-      {/* Flutter Driver App Bar */}
+      {/* Web/PWA Driver App Bar */}
       <div className="bg-[#1A1A1A] px-4 py-3 text-white flex items-center justify-between border-b border-neutral-800 shrink-0">
         <div className="flex items-center gap-2.5">
           <img
@@ -325,29 +325,20 @@ export const DriverApp: React.FC = () => {
           </div>
         </div>
 
-        {/* RESILIENT STORAGE & LOCAL SYNC QUEUE */}
-        <div className="bg-neutral-800/50 border border-neutral-700/60 rounded-xl p-2.5 text-[10px] text-neutral-400 space-y-1.5">
+        {/* RESILIENT PWA STORAGE & OFFLINE SYNC QUEUE */}
+        <div className="bg-neutral-800/50 border border-neutral-700/60 rounded-xl p-2.5 text-[10px] text-neutral-400 space-y-1">
           <div className="flex justify-between items-center">
             <span className="flex items-center gap-1">
               <Database className="w-3 h-3 text-emerald-400" />
-              <span>Storage Local:</span>
+              <span>Sync Local / Cloud:</span>
             </span>
-            <span className="font-mono text-emerald-300 font-bold">Flutter SQLCipher</span>
+            <span className="font-mono text-emerald-300 font-bold">IndexedDB + Firestore</span>
           </div>
           <div className="flex justify-between">
             <span>Fila Offline Pendente:</span>
             <span className="font-mono text-white font-bold">{offlineSyncQueue.length} eventos</span>
           </div>
-          <div className="flex justify-between text-[9px] text-neutral-500 pt-1 border-t border-neutral-800">
-            <span>Revogação de Sessão:</span>
-            <span>Época Token (Zero Redis)</span>
-          </div>
         </div>
-      </div>
-
-      {/* Driver Footer */}
-      <div className="p-3 bg-neutral-950 border-t border-neutral-800 shrink-0 text-center text-[10px] text-neutral-500">
-        RIDING.ao Motorista v1.0 • Luanda, Angola
       </div>
     </DeviceViewportWrapper>
   );

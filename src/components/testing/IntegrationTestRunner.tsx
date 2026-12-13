@@ -206,26 +206,23 @@ export const IntegrationTestRunner: React.FC = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header & Controls */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-3">
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-emerald-400">
-              <ShieldCheck className="w-6 h-6" />
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5">
+            <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-white tracking-tight">
+                <h2 className="text-base font-bold text-white tracking-tight">
                   Bateria de Testes de Integração
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#005A2B]/40 text-emerald-300 border border-[#005A2B]">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#005A2B]/40 text-emerald-300 border border-[#005A2B]">
                   E2E AUTOMATED
                 </span>
               </div>
-              <p className="text-xs text-neutral-400 mt-0.5">
-                Validação de rotas de negócio, latência de matching, webhooks AppyPay, livro-razão contábil e índices Firestore.
-              </p>
             </div>
           </div>
 
@@ -255,8 +252,7 @@ export const IntegrationTestRunner: React.FC = () => {
             {report && (
               <button
                 onClick={() => copyToClipboard('report_json', JSON.stringify(report, null, 2))}
-                className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-300 transition-all border border-neutral-700/60"
-                title="Copiar relatório completo em JSON"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-300 transition-all border border-neutral-700/60"
               >
                 {copiedKey === 'report_json' ? (
                   <>
@@ -294,48 +290,48 @@ export const IntegrationTestRunner: React.FC = () => {
       {/* Summary KPI Cards */}
       {report && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Total de Testes</span>
-            <div className="text-2xl font-bold font-mono text-white">{report.totalTests}</div>
+            <div className="text-xl font-bold font-mono text-white">{report.totalTests}</div>
             <p className="text-[10px] text-neutral-400">{report.totalSuites} suítes ativas</p>
           </div>
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Aprovados</span>
-            <div className="text-2xl font-bold font-mono text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            <div className="text-xl font-bold font-mono text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               {report.passed}
             </div>
             <p className="text-[10px] text-emerald-500/80 font-bold">{report.successRate}% taxa de sucesso</p>
           </div>
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Falhas</span>
-            <div className={`text-2xl font-bold font-mono flex items-center gap-1.5 ${report.failed === 0 ? 'text-neutral-400' : 'text-red-400'}`}>
-              {report.failed === 0 ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <XCircle className="w-5 h-5 text-red-400" />}
+            <div className={`text-xl font-bold font-mono flex items-center gap-1.5 ${report.failed === 0 ? 'text-neutral-400' : 'text-red-400'}`}>
+              {report.failed === 0 ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <XCircle className="w-4 h-4 text-red-400" />}
               {report.failed}
             </div>
             <p className="text-[10px] text-neutral-400">{report.failed === 0 ? 'Zero regressões' : 'Atenção necessária'}</p>
           </div>
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Tempo Total</span>
-            <div className="text-2xl font-bold font-mono text-amber-400 flex items-center gap-1.5">
-              <Clock className="w-5 h-5 text-amber-400" />
+            <div className="text-xl font-bold font-mono text-amber-400 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-amber-400" />
               {report.durationMs}ms
             </div>
             <p className="text-[10px] text-neutral-400">Benchmark E2E</p>
           </div>
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Piso 500 AOA</span>
-            <div className="text-xl font-bold font-mono text-emerald-400">GARANTIDO</div>
+            <div className="text-lg font-bold font-mono text-emerald-400">GARANTIDO</div>
             <p className="text-[10px] text-neutral-400">Piso mínimo auditado</p>
           </div>
 
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg space-y-1">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg space-y-1">
             <span className="text-[11px] font-mono text-neutral-500 uppercase">Split 85/15</span>
-            <div className="text-xl font-bold font-mono text-emerald-400">CONFORME</div>
+            <div className="text-lg font-bold font-mono text-emerald-400">CONFORME</div>
             <p className="text-[10px] text-neutral-400">85% Mot / 15% Plat</p>
           </div>
         </div>
@@ -378,7 +374,7 @@ export const IntegrationTestRunner: React.FC = () => {
       )}
 
       {/* Filters & Search */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-lg flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-[240px]">
           <Search className="w-4 h-4 text-neutral-500" />
           <input
@@ -439,10 +435,14 @@ export const IntegrationTestRunner: React.FC = () => {
               {/* Test Header Row */}
               <div
                 onClick={() => toggleExpand(test.id)}
-                className="p-4 flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
+                className="p-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
               >
                 <div className="flex items-center gap-3">
-                  <button className="p-1 rounded text-neutral-400 hover:text-white">
+                  <button
+                    className="p-1 rounded text-neutral-400 hover:text-white"
+                    title="Expandir asserções"
+                    aria-label="Expandir asserções"
+                  >
                     {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                   </button>
 
@@ -562,25 +562,26 @@ export const IntegrationTestRunner: React.FC = () => {
         })}
 
         {filteredTests.length === 0 && (
-          <div className="text-center py-12 bg-neutral-900/40 border border-neutral-800/60 rounded-3xl text-neutral-400 space-y-2">
-            <AlertCircle className="w-8 h-8 text-neutral-500 mx-auto" />
+          <div className="text-center py-6 bg-neutral-900/40 border border-neutral-800/60 rounded-2xl text-neutral-400 space-y-2">
+            <AlertCircle className="w-7 h-7 text-neutral-500 mx-auto" />
             <p className="text-sm font-semibold text-neutral-300">Nenhum teste encontrado com os filtros atuais.</p>
-            <p className="text-xs text-neutral-500">Tente ajustar a busca ou clicar em "Executar Todos os Testes".</p>
           </div>
         )}
       </div>
 
       {/* CLI Execution Command Guide */}
-      <div className="bg-neutral-900/60 border border-neutral-800 rounded-3xl p-5 space-y-3">
+      <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
           <Terminal className="w-4 h-4 text-emerald-400" />
           <span>Execução em Linha de Comando (CI/CD Pipeline):</span>
         </div>
-        <div className="flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 font-mono text-xs text-emerald-300">
+        <div className="flex items-center justify-between bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2 font-mono text-xs text-emerald-300">
           <code>npx tsx src/tests/runIntegrationTests.ts</code>
           <button
             onClick={() => copyToClipboard('cli_cmd', 'npx tsx src/tests/runIntegrationTests.ts')}
             className="text-neutral-400 hover:text-white ml-2"
+            title="Copiar comando"
+            aria-label="Copiar comando"
           >
             {copiedKey === 'cli_cmd' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           </button>

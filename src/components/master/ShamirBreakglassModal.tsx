@@ -46,39 +46,33 @@ export const ShamirBreakglassModal: React.FC = () => {
     <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
       <div className="bg-neutral-900 border-2 border-red-500/80 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200 text-white">
         {/* Header */}
-        <div className="bg-neutral-950 px-6 py-4 border-b border-neutral-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-red-950/80 border border-red-500 flex items-center justify-center text-red-400 shadow-lg shadow-red-950">
-              <ShieldAlert className="w-5 h-5" />
+        <div className="bg-neutral-950 px-4 py-3 border-b border-neutral-800 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-red-950/80 border border-red-500 flex items-center justify-center text-red-400 shadow-lg shadow-red-950">
+              <ShieldAlert className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">Protocolo Break-Glass (Shamir 2 de 3)</h3>
-                <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 font-mono text-[9px] font-bold border border-red-500/40">
-                  DISASTER RECOVERY
-                </span>
-              </div>
-              <p className="text-xs text-neutral-400">Recuperação de Emergência de Acesso Root</p>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-white">Protocolo Break-Glass (Shamir 2 de 3)</h3>
+              <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 font-mono text-[9px] font-bold border border-red-500/40">
+                DISASTER RECOVERY
+              </span>
             </div>
           </div>
           <button
             onClick={() => setShamirBreakglassOpen(false)}
-            className="p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+            title="Fechar cofre"
+            aria-label="Fechar cofre"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form content */}
-        <div className="p-6 space-y-4 text-xs">
-          <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-4 space-y-2">
-            <div className="flex items-center justify-between text-neutral-400">
-              <span>Limiar Criptográfico Exigido:</span>
-              <span className="font-mono text-[#FFC107] font-bold">2 de 3 Fragmentos</span>
-            </div>
-            <p className="text-[11px] text-neutral-300 leading-relaxed">
-              Nenhuma pessoa isolada detém a chave mestra. Para restabelecer os privilégios de <strong>Superadmin Founder</strong> sem intervenção externa, é obrigatório combinar pelo menos 2 fragmentos válidos.
-            </p>
+        <div className="p-4 space-y-3 text-xs">
+          <div className="bg-neutral-950/90 border border-neutral-800 rounded-xl px-3 py-2 flex items-center justify-between text-neutral-400">
+            <span>Limiar Criptográfico Exigido:</span>
+            <span className="font-mono text-[#FFC107] font-bold">2 de 3 Fragmentos</span>
           </div>
 
           {/* Share 1 Selector */}

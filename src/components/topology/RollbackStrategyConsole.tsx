@@ -178,85 +178,70 @@ export const RollbackStrategyConsole: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Top Banner: SLA Targets & Emergency Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl relative overflow-hidden">
           <div className="flex items-center justify-between text-neutral-400 text-xs font-mono">
             <span>RTO (HOSTING)</span>
             <Zap className="w-4 h-4 text-[#FFC107]" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-white font-mono flex items-baseline gap-2">
+          <div className="mt-1.5 text-xl font-bold text-white font-mono flex items-baseline gap-2">
             &lt; 8.0s
             <span className="text-xs text-emerald-400 font-sans font-normal">Reversão Atômica</span>
           </div>
-          <p className="text-[11px] text-neutral-400 mt-1">
-            Firebase Hosting canal clone sem recompilação de assets.
-          </p>
           <div className="absolute top-0 right-0 w-16 h-16 bg-[#FFC107]/5 rounded-full blur-xl pointer-events-none" />
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl relative overflow-hidden">
           <div className="flex items-center justify-between text-neutral-400 text-xs font-mono">
             <span>RTO (BACKEND RENDER)</span>
             <Server className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-white font-mono flex items-baseline gap-2">
+          <div className="mt-1.5 text-xl font-bold text-white font-mono flex items-baseline gap-2">
             &lt; 30.0s
             <span className="text-xs text-emerald-400 font-sans font-normal">Zero-Downtime</span>
           </div>
-          <p className="text-[11px] text-neutral-400 mt-1">
-            Rolling drain de conexões sem interrupção de corridas ativas.
-          </p>
           <div className="absolute top-0 right-0 w-16 h-16 bg-emerald-500/5 rounded-full blur-xl pointer-events-none" />
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl relative overflow-hidden">
           <div className="flex items-center justify-between text-neutral-400 text-xs font-mono">
             <span>RPO (PERDA DE DADOS)</span>
             <ShieldCheck className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-emerald-400 font-mono flex items-baseline gap-2">
+          <div className="mt-1.5 text-xl font-bold text-emerald-400 font-mono flex items-baseline gap-2">
             0.0s (Zero)
             <span className="text-xs text-neutral-400 font-sans font-normal">ACID Compliant</span>
           </div>
-          <p className="text-[11px] text-neutral-400 mt-1">
-            Schema desacoplado: rollback de frontend não corrompe ledger.
-          </p>
           <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/5 rounded-full blur-xl pointer-events-none" />
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-xl relative overflow-hidden">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl relative overflow-hidden">
           <div className="flex items-center justify-between text-neutral-400 text-xs font-mono">
             <span>SNAPSHOT ESTÁVEL</span>
             <History className="w-4 h-4 text-purple-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-purple-300 font-mono flex items-baseline gap-2">
+          <div className="mt-1.5 text-xl font-bold text-purple-300 font-mono flex items-baseline gap-2">
             v2.3.9
             <span className="text-xs bg-purple-950 text-purple-300 px-2 py-0.5 rounded-full border border-purple-800 font-sans">Golden</span>
           </div>
-          <p className="text-[11px] text-neutral-400 mt-1">
-            Verificado pelo Founder: 100% de testes e SLA em Luanda.
-          </p>
           <div className="absolute top-0 right-0 w-16 h-16 bg-purple-500/5 rounded-full blur-xl pointer-events-none" />
         </div>
       </div>
 
       {/* Main Interactive Rollback Arena */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-5">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 sm:p-4 shadow-2xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="p-2 bg-red-950/60 border border-red-800/80 rounded-xl text-red-400">
-                <RotateCcw className="w-5 h-5" />
+              <span className="p-1.5 bg-red-950/60 border border-red-800/80 rounded-lg text-red-400">
+                <RotateCcw className="w-4 h-4" />
               </span>
-              <h3 className="text-base font-bold text-white uppercase tracking-wider font-mono">
+              <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
                 Painel de Contingência & Rollback de Emergência
               </h3>
             </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Mecanismo de reversão atômica em 1-clique para reestabelecer o serviço imediatamente em caso de anomalia pós-deploy.
-            </p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -357,7 +342,7 @@ export const RollbackStrategyConsole: React.FC = () => {
 
         {/* Live Rollback Execution Progress Stepper */}
         {isExecutingRollback && (
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-6 space-y-4 shadow-inner">
+          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-inner">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <div className="flex items-center gap-2 text-xs font-mono font-bold text-white">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" />
@@ -415,7 +400,7 @@ export const RollbackStrategyConsole: React.FC = () => {
 
         {/* Success Confirmation Post-Rollback */}
         {rollbackSuccessLog && (
-          <div className="bg-emerald-950/30 border border-emerald-600 rounded-2xl p-5 space-y-3">
+          <div className="bg-emerald-950/30 border border-emerald-600 rounded-2xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-emerald-400 font-mono font-bold text-sm">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />

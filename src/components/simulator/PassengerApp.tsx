@@ -210,7 +210,7 @@ export const PassengerApp: React.FC = () => {
       const w = canvas.width;
       const h = canvas.height;
 
-      // Map background (Luanda MapLibre style)
+      // Map background (Luanda Google Maps dark style)
       ctx.fillStyle = '#0B1320';
       ctx.fillRect(0, 0, w, h);
 

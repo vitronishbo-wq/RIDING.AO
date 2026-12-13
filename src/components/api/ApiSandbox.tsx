@@ -277,25 +277,22 @@ export const ApiSandbox: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Server className="w-5 h-5" />
+              <span className="p-1.5 rounded-lg bg-[#005A2B] text-[#FFC107]">
+                <Server className="w-4 h-4" />
               </span>
               <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
                   Central de APIs de Negócio (Render Central Gateway)
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">
                     MANDATÓRIO
                   </span>
                 </h2>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  Todas as operações de negócio passam obrigatoriamente pelo backend central Render, garantindo consistência ACID, governança e controle.
-                </p>
               </div>
             </div>
           </div>
@@ -321,7 +318,7 @@ export const ApiSandbox: React.FC = () => {
         </div>
 
         {/* Category Filters */}
-        <div className="flex flex-wrap items-center gap-1.5 mt-4 pt-4 border-t border-neutral-800 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-3 border-t border-neutral-800 text-xs font-mono">
           <span className="text-neutral-500 mr-2 font-bold uppercase text-[10px]">Domínio:</span>
           {['ALL', 'Trips', 'Drivers', 'Payments', 'Finance', 'Master', 'Gateway'].map((cat) => (
             <button
@@ -340,7 +337,7 @@ export const ApiSandbox: React.FC = () => {
       </div>
 
       {/* API Sandbox Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Left: Endpoints List */}
         <div className="lg:col-span-4 space-y-2">
           <div className="flex items-center justify-between px-1">
@@ -390,7 +387,7 @@ export const ApiSandbox: React.FC = () => {
         </div>
 
         {/* Right: Request & Response Workbench */}
-        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-5 shadow-xl">
+        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
           {/* Endpoint Live Execution Bar */}
           <div className="flex flex-wrap items-center gap-2 bg-neutral-950 p-3 rounded-2xl border border-neutral-800">
             <span
@@ -408,7 +405,6 @@ export const ApiSandbox: React.FC = () => {
             <div className="ml-auto flex items-center gap-2">
               <button
                 onClick={copyCurl}
-                title="Copiar comando cURL"
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-300 text-xs font-mono border border-neutral-800 transition-all"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}

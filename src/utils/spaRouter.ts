@@ -10,6 +10,10 @@
 import { ShellViewMode } from '../types/architecture';
 
 export type MasterTab =
+  | 'live'
+  | 'fleet_ops'
+  | 'cash'
+  | 'rules'
   | 'shell'
   | 'simulator'
   | 'constitution'
@@ -30,6 +34,10 @@ export type MasterTab =
   | 'cicd';
 
 export const VALID_MASTER_TABS: MasterTab[] = [
+  'live',
+  'fleet_ops',
+  'cash',
+  'rules',
   'shell',
   'simulator',
   'constitution',
@@ -128,7 +136,7 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
   // 3. Master / Admin Ecosystem Routes
   if (effectivePath === '/master' || effectivePath === '/admin' || effectivePath === '/founder') {
     const requestedTab = queryParams['tab'] as MasterTab | undefined;
-    const activeTab = requestedTab && VALID_MASTER_TABS.includes(requestedTab) ? requestedTab : 'shell';
+    const activeTab = requestedTab && VALID_MASTER_TABS.includes(requestedTab) ? requestedTab : 'live';
     return {
       shellMode: 'master_ecosystem',
       activeTab,
@@ -184,7 +192,7 @@ export function parseRoute(pathname = '', search = '', hash = ''): ParsedRoute {
 
   if (queryParams['mode'] === 'master' || queryParams['mode'] === 'admin') {
     const requestedTab = queryParams['tab'] as MasterTab | undefined;
-    const activeTab = requestedTab && VALID_MASTER_TABS.includes(requestedTab) ? requestedTab : 'shell';
+    const activeTab = requestedTab && VALID_MASTER_TABS.includes(requestedTab) ? requestedTab : 'live';
     return {
       shellMode: 'master_ecosystem',
       activeTab,
@@ -214,7 +222,7 @@ export function getAllCanonicalSpaRoutes(): { path: string; mode: ShellViewMode;
     { path: '/', mode: 'public_passenger', description: 'Portal do Passageiro (Raiz)' },
     { path: '/passenger', mode: 'public_passenger', description: 'Portal do Passageiro' },
     { path: '/driver', mode: 'driver_view', description: 'Cockpit do Motorista' },
-    { path: '/master', mode: 'master_ecosystem', tab: 'shell', description: 'Console Master Administrativo' },
+    { path: '/master', mode: 'master_ecosystem', tab: 'live', description: 'Console Master Operacional (Ao Vivo)' },
     ...VALID_MASTER_TABS.map((tab) => ({
       path: `/master/${tab}`,
       mode: 'master_ecosystem' as ShellViewMode,
@@ -227,7 +235,7 @@ export function getAllCanonicalSpaRoutes(): { path: string; mode: ShellViewMode;
 /**
  * Builds canonical URL path for the given shell mode and tab.
  */
-export function buildCanonicalPath(shellMode: ShellViewMode, tab: MasterTab = 'shell'): string {
+export function buildCanonicalPath(shellMode: ShellViewMode, tab: MasterTab = 'live'): string {
   switch (shellMode) {
     case 'public_passenger':
       return '/passenger';
@@ -256,7 +264,7 @@ export function navigateToSpa(
   } else if (pathOrMode === 'driver_view') {
     targetPath = '/driver';
   } else if (pathOrMode === 'master_ecosystem') {
-    targetPath = `/master/${options?.tab || 'shell'}`;
+    targetPath = `/master/${options?.tab || 'live'}`;
   } else if (typeof pathOrMode === 'string') {
     targetPath = pathOrMode.startsWith('/') ? pathOrMode : `/${pathOrMode}`;
   }

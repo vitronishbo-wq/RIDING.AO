@@ -127,26 +127,21 @@ export const SchemaInspector: React.FC = () => {
   const currentTierMeta = DATA_TIER_DEFINITIONS[selectedTier];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header & Mode Selector */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Layers className="w-5 h-5" />
-              </span>
-              <h2 className="text-lg font-bold text-white">
-                Governança & Separação Estrita de Dados (Capítulo 12)
-              </h2>
-            </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Isolamento rigoroso entre <strong>Transacionais</strong> (ACID Permanente), <strong>Operacionais</strong> (Tempo Real Efêmero) e <strong>Públicos</strong> (Zero PII Aberto).
-            </p>
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-[#005A2B] text-[#FFC107]">
+              <Layers className="w-4 h-4" />
+            </span>
+            <h2 className="text-base font-bold text-white">
+              Governança & Dados (Cap. 12)
+            </h2>
           </div>
 
           {/* Engine / View Toggle */}
-          <div className="flex bg-neutral-950 p-1.5 rounded-2xl border border-neutral-800 text-xs">
+          <div className="flex flex-wrap bg-neutral-950 p-1 rounded-xl border border-neutral-800 text-xs">
             <button
               onClick={() => setActiveEngine('tiers')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl font-bold transition-all ${
@@ -200,94 +195,85 @@ export const SchemaInspector: React.FC = () => {
 
       {/* VIEW 1: DATA TIERS SEGREGATION ARCHITECTURE */}
       {activeEngine === 'tiers' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {/* 3 Tier Overview Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* TIER 1: TRANSACTIONAL */}
             <button
               onClick={() => setSelectedTier('TRANSACTIONAL')}
-              className={`p-5 rounded-3xl border text-left transition-all ${
+              className={`p-3.5 rounded-2xl border text-left transition-all ${
                 selectedTier === 'TRANSACTIONAL'
                   ? 'bg-amber-950/30 border-[#FFC107] ring-1 ring-[#FFC107] shadow-xl'
                   : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
               }`}
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2.5 rounded-2xl bg-amber-500/20 text-[#FFC107] border border-amber-500/30">
-                  <Lock className="w-5 h-5" />
+              <div className="flex items-center justify-between mb-2">
+                <span className="p-2 rounded-xl bg-amber-500/20 text-[#FFC107] border border-amber-500/30">
+                  <Lock className="w-4 h-4" />
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-[#FFC107] font-bold">
                   ACID STRICT
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white mb-1">1. Dados Transacionais</h3>
-              <p className="text-xs text-neutral-400 leading-relaxed mb-3">
-                Ledger contábil, pagamentos EMIS/AppyPay, split 85/15 e saldos. Imutável e permanente.
-              </p>
-              <div className="flex items-center gap-2 text-[11px] font-mono text-amber-300">
+              <h3 className="text-sm font-bold text-white mb-0.5">1. Dados Transacionais</h3>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-amber-300">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Backend Render Only</span>
+                <span>Backend Only • Split 85/15</span>
               </div>
             </button>
 
             {/* TIER 2: OPERATIONAL */}
             <button
               onClick={() => setSelectedTier('OPERATIONAL')}
-              className={`p-5 rounded-3xl border text-left transition-all ${
+              className={`p-3.5 rounded-2xl border text-left transition-all ${
                 selectedTier === 'OPERATIONAL'
                   ? 'bg-emerald-950/30 border-emerald-500 ring-1 ring-emerald-500 shadow-xl'
                   : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
               }`}
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2.5 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  <Radio className="w-5 h-5" />
+              <div className="flex items-center justify-between mb-2">
+                <span className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <Radio className="w-4 h-4" />
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold">
                   REALTIME / TTL
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white mb-1">2. Dados Operacionais</h3>
-              <p className="text-xs text-neutral-400 leading-relaxed mb-3">
-                Telemetria GPS, matching k-ring, status da frota e corridas ativas. Efêmero com auto-purga.
-              </p>
-              <div className="flex items-center gap-2 text-[11px] font-mono text-emerald-400">
+              <h3 className="text-sm font-bold text-white mb-0.5">2. Dados Operacionais</h3>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-400">
                 <Activity className="w-3.5 h-3.5" />
-                <span>Pub/Sub Firestore & Redis</span>
+                <span>Firestore & Redis</span>
               </div>
             </button>
 
             {/* TIER 3: PUBLIC */}
             <button
               onClick={() => setSelectedTier('PUBLIC')}
-              className={`p-5 rounded-3xl border text-left transition-all ${
+              className={`p-3.5 rounded-2xl border text-left transition-all ${
                 selectedTier === 'PUBLIC'
                   ? 'bg-blue-950/30 border-blue-500 ring-1 ring-blue-500 shadow-xl'
                   : 'bg-neutral-900 border-neutral-800 hover:border-neutral-700'
               }`}
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="p-2.5 rounded-2xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                  <Globe className="w-5 h-5" />
+              <div className="flex items-center justify-between mb-2">
+                <span className="p-2 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                  <Globe className="w-4 h-4" />
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-bold">
                   ZERO PII / CDN
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white mb-1">3. Dados Públicos</h3>
-              <p className="text-xs text-neutral-400 leading-relaxed mb-3">
-                Matriz tarifária com piso de 500 AOA, âncoras de Luanda e status de SLA. Consulta aberta.
-              </p>
-              <div className="flex items-center gap-2 text-[11px] font-mono text-blue-400">
+              <h3 className="text-sm font-bold text-white mb-0.5">3. Dados Públicos</h3>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-blue-400">
                 <Globe className="w-3.5 h-3.5" />
-                <span>Acesso Público Irrestrito</span>
+                <span>Piso 500 Kz • Aberto</span>
               </div>
             </button>
           </div>
 
           {/* Selected Tier Deep Dive Panel */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-neutral-800">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-neutral-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-neutral-950 border border-neutral-800 flex items-center justify-center text-emerald-400 font-bold">
                   {selectedTier === 'TRANSACTIONAL' && 'T1'}
@@ -669,18 +655,13 @@ export const SchemaInspector: React.FC = () => {
           </div>
 
           {/* Indexes Table & Collection Filter */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-neutral-800">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-4 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
               <div className="flex items-center gap-2">
-                <FileCode2 className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <h3 className="text-sm font-bold text-white">
-                    Manifesto de Índices Compostos (firestore.indexes.json)
-                  </h3>
-                  <p className="text-xs text-neutral-400 mt-0.5">
-                    Mapeamento estrito de cada cláusula where + orderBy + limit da aplicação.
-                  </p>
-                </div>
+                <FileCode2 className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-white">
+                  Manifesto de Índices Compostos (firestore.indexes.json)
+                </h3>
               </div>
 
               <div className="flex items-center gap-2">

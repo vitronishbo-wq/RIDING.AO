@@ -47,25 +47,22 @@ export const AnalyticsEventStream: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Activity className="w-5 h-5" />
+              <span className="p-1.5 rounded-lg bg-[#005A2B] text-[#FFC107]">
+                <Activity className="w-4 h-4" />
               </span>
-              <h2 className="text-lg font-bold text-white">
+              <h2 className="text-base font-bold text-white">
                 Pipeline de Analytics & Auditoria (Capítulo 13)
               </h2>
             </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Catálogo estrito e imutável de <strong>exatamente 9 eventos oficiais</strong> para auditoria contábil e telemetria.
-            </p>
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-mono text-neutral-300 bg-neutral-950 px-3.5 py-2 rounded-2xl border border-neutral-800">
+          <div className="flex items-center gap-2 text-xs font-mono text-neutral-300 bg-neutral-950 px-3 py-1.5 rounded-xl border border-neutral-800">
             <span>Eventos Capturados:</span>
             <strong className="text-emerald-400 font-bold">{analyticsEvents.length}</strong>
           </div>
@@ -73,7 +70,7 @@ export const AnalyticsEventStream: React.FC = () => {
       </div>
 
       {/* 9 Official Events Badges & Filter */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 shadow-xl space-y-3">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-bold text-neutral-400 uppercase">
           <Filter className="w-3.5 h-3.5 text-emerald-400" />
           <span>Filtrar por Evento Homologado (9)</span>
@@ -118,7 +115,7 @@ export const AnalyticsEventStream: React.FC = () => {
       </div>
 
       {/* Events Stream Feed */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Clock className="w-4 h-4 text-[#FFC107]" />
@@ -130,16 +127,16 @@ export const AnalyticsEventStream: React.FC = () => {
         </div>
 
         {filteredEvents.length === 0 ? (
-          <div className="p-8 text-center text-xs text-neutral-500 border border-neutral-800 rounded-2xl bg-neutral-950">
+          <div className="p-4 text-center text-xs text-neutral-500 border border-neutral-800 rounded-2xl bg-neutral-950">
             Nenhum evento registrado para este filtro. Execute ações no simulador para gerar telemetria.
           </div>
         ) : (
           <>
-            <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
               {paginatedEvents.map((evt) => (
                 <div
                   key={evt.id}
-                  className="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 space-y-2 transition-all hover:border-neutral-700"
+                  className="bg-neutral-950 border border-neutral-800 rounded-2xl p-3 space-y-2 transition-all hover:border-neutral-700"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-neutral-800/80">
                     <div className="flex items-center gap-2">
@@ -157,6 +154,8 @@ export const AnalyticsEventStream: React.FC = () => {
                       <button
                         onClick={() => handleCopyEvent(evt.id, evt.payload)}
                         className="p-1 rounded bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white"
+                        title="Copiar payload"
+                        aria-label="Copiar payload"
                       >
                         {copiedId === evt.id ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400" />

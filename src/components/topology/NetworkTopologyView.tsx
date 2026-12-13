@@ -227,22 +227,19 @@ services:
         value: "15"`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header with Tab Navigation */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Network className="w-5 h-5" />
+              <span className="p-1.5 rounded-lg bg-[#005A2B] text-[#FFC107]">
+                <Network className="w-4 h-4" />
               </span>
-              <h2 className="text-lg font-bold text-white">
+              <h2 className="text-base font-bold text-white">
                 Infraestrutura & Escalabilidade Horizontal (Render)
               </h2>
             </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Topologia de microsserviços stateless, auto-scaling dinâmico (2 a 10 instâncias), zero-downtime rolling deploys e isolamento de banco.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 text-xs">
@@ -307,18 +304,15 @@ services:
 
       {/* TAB 1: RENDER HORIZONTAL AUTO-SCALING ORCHESTRATOR */}
       {activeTab === 'render_scaling' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {/* Traffic Simulator & Auto-Scaling Controls */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-4">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-emerald-400" />
                   Simulador de Carga & Auto-Scaling Dinâmico
                 </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  Ajuste o tráfego de Luanda para testar a expansão elástica de containers no Render.
-                </p>
               </div>
 
               {/* Traffic Presets */}
@@ -452,16 +446,13 @@ services:
           </div>
 
           {/* Active Instances Grid */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-3">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-2.5">
               <div>
                 <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <Server className="w-4 h-4 text-emerald-400" />
                   Instâncias do Render Load Balancer ({calculatedInstances} nós em execução)
                 </h4>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
-                  Balanceamento Least-Connections com probes de <code className="text-emerald-400 font-mono">/health</code> e <code className="text-emerald-400 font-mono">/ready</code>.
-                </p>
               </div>
 
               <button
@@ -566,16 +557,13 @@ services:
           </div>
 
           {/* Render Blueprint (render.yaml) Inspector */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-3">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-800 pb-2.5">
               <div>
                 <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <Cloud className="w-4 h-4 text-sky-400" />
                   Blueprint de Infraestrutura como Código (<code className="text-emerald-400">render.yaml</code>)
                 </h4>
-                <p className="text-[11px] text-neutral-400 mt-0.5">
-                  Configuração declarativa nativa do Render para auto-scaling, replicação e variáveis de concorrência.
-                </p>
               </div>
 
               <button
@@ -600,9 +588,9 @@ services:
 
       {/* TAB 2: PHYSICAL NETWORK TOPOLOGY */}
       {activeTab === 'topology' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
           {/* Left: Visual Infrastructure Topology Graph */}
-          <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-6 shadow-xl">
+          <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
             <div className="text-xs font-bold text-neutral-400 uppercase tracking-wider flex items-center justify-between">
               <span>Fluxo de Rede e Nós Físicos</span>
               <span className="text-[11px] font-mono text-emerald-400">Clique em qualquer nó para inspecionar</span>
@@ -716,7 +704,7 @@ services:
           </div>
 
           {/* Right: Selected Node Detail Panel */}
-          <div className="lg:col-span-4 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-5 shadow-xl">
+          <div className="lg:col-span-4 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <div>
                 <span className="text-[10px] uppercase font-mono font-bold text-neutral-400">Inspeção de Nó</span>

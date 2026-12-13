@@ -37,39 +37,32 @@ export const ConstitutionReader: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#005A2B]/40 via-neutral-900 to-neutral-900 border border-[#005A2B]/60 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107] border border-[#FFC107]/30">
-                <Lock className="w-5 h-5" />
-              </span>
-              <h2 className="text-xl font-extrabold text-white tracking-tight">
-                RIDING.AO — Arquitetura Constitucional (Versão 1.0)
-              </h2>
-              <span className="bg-[#FFC107] text-[#1A1A1A] font-black text-xs px-2.5 py-0.5 rounded-full font-mono">
-                STATUS: FROZEN
-              </span>
-            </div>
-            <p className="text-xs text-neutral-300 max-w-3xl pt-1">
-              Documento normativo definitivo vigente a partir de 20 de Agosto de 2026. Serve como única fonte de verdade para qualquer IA ou engenheiro no projeto.
-            </p>
+      <div className="bg-gradient-to-r from-[#005A2B]/40 via-neutral-900 to-neutral-900 border border-[#005A2B]/60 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-[#005A2B] text-[#FFC107] border border-[#FFC107]/30">
+              <Lock className="w-4 h-4" />
+            </span>
+            <h2 className="text-base font-extrabold text-white tracking-tight">
+              RIDING.AO — Constituição (v1.0)
+            </h2>
+            <span className="bg-[#FFC107] text-[#1A1A1A] font-black text-[10px] px-2 py-0.5 rounded-full font-mono">
+              STATUS: FROZEN
+            </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="bg-black/50 border border-neutral-700 px-3.5 py-2 rounded-2xl text-xs text-neutral-300">
-              <span className="text-neutral-400">Total de Capítulos:</span> <strong className="text-[#FFC107]">14</strong>
-            </div>
+          <div className="bg-black/50 border border-neutral-700 px-3 py-1.5 rounded-xl text-xs text-neutral-300">
+            <span className="text-neutral-400">Capítulos:</span> <strong className="text-[#FFC107]">14</strong>
           </div>
         </div>
       </div>
 
       {/* Main Constitution Explorer (Split: Sidebar Chapters + Chapter Detail) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Left Column: Chapter List & Search */}
-        <div className="lg:col-span-4 space-y-3">
+        <div className="lg:col-span-4 space-y-2.5">
           {/* Search bar */}
           <div className="relative">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -115,9 +108,9 @@ export const ConstitutionReader: React.FC = () => {
         </div>
 
         {/* Right Column: Active Chapter Detail Card */}
-        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl space-y-6">
+        <div className="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl p-4 shadow-xl space-y-3.5">
           {/* Chapter Header */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-neutral-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-black text-white">{selectedChapter.title}</h3>

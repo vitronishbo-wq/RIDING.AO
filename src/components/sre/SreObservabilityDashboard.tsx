@@ -59,23 +59,20 @@ export const SreObservabilityDashboard: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 animate-in fade-in duration-200">
       {/* Header Banner */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-emerald-950/60 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
             <Activity className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
               17. Observabilidade & SRE
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                 SLA &lt; 100ms
               </span>
             </h2>
-            <p className="text-xs text-neutral-400">
-              Métricas em tempo real, latências P50/P95/P99, telemetria de cluster e integridade operacional
-            </p>
           </div>
         </div>
 
@@ -84,6 +81,7 @@ export const SreObservabilityDashboard: React.FC = () => {
             onClick={handleRefresh}
             className="p-2 rounded-lg bg-neutral-950 border border-neutral-800 hover:bg-neutral-800 text-neutral-300 transition-colors"
             title="Atualizar métricas"
+            aria-label="Atualizar métricas"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
           </button>
@@ -92,15 +90,15 @@ export const SreObservabilityDashboard: React.FC = () => {
 
       {/* Primary SRE KPI Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5">
           <span className="text-[10px] text-neutral-500 font-mono uppercase block">Uptime Global</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black font-mono text-emerald-400">{metrics.uptime}</span>
+            <span className="text-xl font-black font-mono text-emerald-400">{metrics.uptime}</span>
             <span className="text-[10px] text-neutral-400 font-mono">SLA 99.9%</span>
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5">
           <span className="text-[10px] text-neutral-500 font-mono uppercase block">Latência P50 / P95 / P99</span>
           <div className="flex items-baseline gap-1 mt-1 font-mono">
             <span className="text-sm font-bold text-emerald-400">{metrics.p50Latency}</span>
@@ -111,26 +109,26 @@ export const SreObservabilityDashboard: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5">
           <span className="text-[10px] text-neutral-500 font-mono uppercase block">Taxa de Erro HTTP</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black font-mono text-emerald-400">{metrics.errorRate}</span>
+            <span className="text-xl font-black font-mono text-emerald-400">{metrics.errorRate}</span>
             <span className="text-[10px] text-emerald-400 flex items-center gap-0.5">
               <TrendingDown className="w-3 h-3" /> Nominal
             </span>
           </div>
         </div>
 
-        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
+        <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5">
           <span className="text-[10px] text-neutral-500 font-mono uppercase block">Throughput Luanda</span>
           <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-black font-mono text-white">{metrics.qpsLuanda}</span>
+            <span className="text-xl font-black font-mono text-white">{metrics.qpsLuanda}</span>
           </div>
         </div>
       </div>
 
       {/* Services Health Breakdown */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-3.5 space-y-3">
         <h3 className="text-sm font-bold text-white flex items-center gap-2">
           <Server className="w-4 h-4 text-[#FFC107]" />
           <span>Matriz de Serviços & Micro-Componentes do Cluster</span>

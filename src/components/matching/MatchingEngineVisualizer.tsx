@@ -38,74 +38,41 @@ export const MatchingEngineVisualizer: React.FC = () => {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header & SLA Metric Card */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-neutral-800">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-[#005A2B] text-[#FFC107]">
-                <Cpu className="w-5 h-5" />
-              </span>
-              <h2 className="text-lg font-bold text-white">
-                Motor de Matching Geohash & Score Determinístico
-              </h2>
-            </div>
-            <p className="text-xs text-neutral-400 mt-1">
-              Serviço Python FastAPI stateless com índice em memória (Redis). Zero Machine Learning em tempo real (Cap. 3 & 4).
-            </p>
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-[#005A2B] text-[#FFC107]">
+              <Cpu className="w-4 h-4" />
+            </span>
+            <h2 className="text-base font-bold text-white">
+              Motor de Matching Geohash & Score Determinístico
+            </h2>
           </div>
 
-          {/* Stopwatch SLA Meter */}
-          <div className="flex items-center gap-3 bg-neutral-950 border border-neutral-800 px-4 py-2.5 rounded-2xl">
-            <div className="text-right">
-              <div className="text-[10px] uppercase font-bold text-neutral-400">Latência do Algoritmo</div>
-              <div className="font-mono font-black text-lg text-emerald-400">{lastMatchingLatencyMs} ms</div>
+          <div className="flex items-center gap-2 text-[11px] font-mono">
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-amber-300">
+              SLA &lt; 100ms
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-emerald-400">
+              k-Ring 1.2 km²
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-neutral-950 border border-neutral-800 text-blue-400">
+              50/25/20/5
+            </span>
+            <div className="flex items-center gap-2 bg-neutral-950 border border-emerald-700/50 px-3 py-1 rounded-lg">
+              <Zap className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-black text-emerald-400">{lastMatchingLatencyMs} ms</span>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-emerald-600 flex items-center justify-center text-emerald-400">
-              <Zap className="w-5 h-5" />
-            </div>
-          </div>
-        </div>
-
-        {/* 3 Core Matching Guarantees */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 text-xs">
-          <div className="bg-neutral-950/60 border border-neutral-800/80 p-3 rounded-2xl space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-[#FFC107]">
-              <Zap className="w-4 h-4" />
-              <span>SLA &lt; 100 ms</span>
-            </div>
-            <p className="text-[11px] text-neutral-400">
-              Processamento instantâneo em memória sem overhead de brokers de fila ou cold starts.
-            </p>
-          </div>
-
-          <div className="bg-neutral-950/60 border border-neutral-800/80 p-3 rounded-2xl space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-emerald-400">
-              <Layers className="w-4 h-4" />
-              <span>Geohash k-Ring Lookup</span>
-            </div>
-            <p className="text-[11px] text-neutral-400">
-              Filtragem por raio hexagonal com precisão 6 (área de ~1.2 km² em Luanda).
-            </p>
-          </div>
-
-          <div className="bg-neutral-950/60 border border-neutral-800/80 p-3 rounded-2xl space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-blue-400">
-              <Award className="w-4 h-4" />
-              <span>Fórmula Determinística</span>
-            </div>
-            <p className="text-[11px] text-neutral-400">
-              Score ponderado: 50% Distância + 25% Avaliação + 20% ETA + 5% Velocidade.
-            </p>
           </div>
         </div>
       </div>
 
       {/* Grid: Live Fleet Ranked Candidates vs. Interactive Sandbox */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Ranked Driver Fleet Candidates */}
-        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-4 shadow-xl">
+        <div className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-2.5 shadow-xl">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#FFC107]" />
@@ -199,14 +166,14 @@ export const MatchingEngineVisualizer: React.FC = () => {
         </div>
 
         {/* Live Mathematical Sandbox Slider */}
-        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-3xl p-6 space-y-5 shadow-xl">
+        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
           <div className="flex items-center gap-2 pb-2 border-b border-neutral-800">
             <Sliders className="w-4 h-4 text-emerald-400" />
             <h3 className="text-sm font-bold text-white">Simulador de Score em Tempo Real</h3>
           </div>
 
           {/* Sliders */}
-          <div className="space-y-4 text-xs">
+          <div className="space-y-3 text-xs">
             {/* Distance Slider */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-neutral-300">

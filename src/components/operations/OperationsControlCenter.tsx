@@ -111,24 +111,21 @@ export const OperationsControlCenter: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-3 animate-in fade-in duration-200">
       {/* Header Banner */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#005A2B]/30 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
               <Radio className="w-4 h-4 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
                 14. Operações & Central de Viagens
                 <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                   Ao Vivo Luanda
                 </span>
               </h2>
-              <p className="text-xs text-neutral-400">
-                Monitoramento de despacho, viagens ativas, incidentes em tempo real e intervenção operacional
-              </p>
             </div>
           </div>
         </div>
@@ -210,11 +207,11 @@ export const OperationsControlCenter: React.FC = () => {
       </div>
 
       {/* Grid of Trips / Operational Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredTrips.map((trip) => (
           <div
             key={trip.id}
-            className={`bg-neutral-900 border rounded-xl p-4 transition-all space-y-3.5 ${
+            className={`bg-neutral-900 border rounded-xl p-3.5 transition-all space-y-2.5 ${
               trip.incident ? 'border-red-600/70 bg-red-950/10' : 'border-neutral-800 hover:border-neutral-700'
             }`}
           >

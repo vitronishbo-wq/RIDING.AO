@@ -79,6 +79,13 @@ import {
   subscribeToSearchingRides,
   updateRealtimeRideDestination
 } from '../services/realtimeRidesService';
+import {
+  hasStoredDevAccessSession,
+  isDevAccessEnvironment,
+  persistDevAccessSession,
+  verifyDevAccessPin
+} from '../utils/devAccess';
+import { subscribeToGlobalRules } from '../services/masterOpsService';
 
 interface MatchingCandidate {
   driver: DriverState;
@@ -117,9 +124,11 @@ interface SystemContextType {
   authUser: User | null;
   authReady: boolean;
   resolvedAuthRole: ResolvedAuthRole;
+  devBypassActive: boolean;
   passengerProfile: AuthenticatedPassengerProfile | null;
   authenticatedDriverProfile: AuthenticatedDriverProfile | null;
   authenticatedDriverRides: AuthenticatedRideRecord[];
+  unlockWithDevPin: (pin: string, target?: 'master_ecosystem' | 'driver_view') => boolean;
   loginPassengerWithGoogle: () => Promise<RoleResolutionResult>;
   loginWithEmailPassword: (email: string, password: string) => Promise<RoleResolutionResult>;
   registerNewDriverQuick: (input: {
@@ -266,6 +275,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [resolvedAuthRole, setResolvedAuthRole] = useState<ResolvedAuthRole>('PUBLIC');
   const resolvedAuthRoleRef = useRef<ResolvedAuthRole>('PUBLIC');
   resolvedAuthRoleRef.current = resolvedAuthRole;
+  const [devBypassActive, setDevBypassActive] = useState<boolean>(() => hasStoredDevAccessSession());
   const [passengerProfile, setPassengerProfile] = useState<AuthenticatedPassengerProfile | null>(null);
   const [authenticatedDriverProfile, setAuthenticatedDriverProfile] = useState<AuthenticatedDriverProfile | null>(null);
   const [authenticatedDriverRides, setAuthenticatedDriverRides] = useState<AuthenticatedRideRecord[]>([]);
@@ -635,7 +645,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const parsed = typeof window !== 'undefined'
           ? parseRoute(window.location.pathname, window.location.search, window.location.hash)
           : null;
-        const targetTab = parsed?.shellMode === 'master_ecosystem' ? parsed.activeTab : 'shell';
+        const targetTab = parsed?.shellMode === 'master_ecosystem' ? parsed.activeTab : 'live';
         shellModeRef.current = 'master_ecosystem';
         setShellModeState('master_ecosystem');
         setActiveTabState(targetTab);
@@ -718,9 +728,70 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActivePermissions(passengerIdentity.defaultPermissions);
   };
 
-  // Verify Firestore Connection on App Boot
+  const applyDevUnrestrictedState = (targetMode?: 'master_ecosystem' | 'driver_view') => {
+    if (!import.meta.env.DEV || !isDevAccessEnvironment()) return;
+
+    resolvedAuthRoleRef.current = 'SUPER_ADMIN';
+    setResolvedAuthRole('SUPER_ADMIN');
+    setDevBypassActive(true);
+    setPassengerProfile(null);
+    setAuthenticatedDriverProfile(null);
+    setAuthenticatedDriverRides([]);
+    setPrimaryState(targetMode === 'driver_view' ? 'DRIVER' : 'MASTER');
+    setSecondaryState('AUTHENTICATED');
+    setUserRole(targetMode === 'driver_view' ? 'DRIVER' : 'MASTER');
+    setMasterUnlocked(true);
+    setActivePermissions(ALL_SYSTEM_PERMISSIONS);
+    setEscalationSession({
+      isActive: false,
+      timeoutSecondsTotal: 60,
+      remainingSeconds: 60,
+      method: 'biometric_challenge'
+    });
+    setCurrentIdentity({
+      ...PRESET_IDENTITIES[4],
+      id: 'dev_founder_root',
+      name: 'Super Admin (DEV)',
+      emailMasked: 'silajunho@gmail.com',
+      badgeLabel: 'DEV_ROOT'
+    });
+
+    if (targetMode === 'driver_view') {
+      shellModeRef.current = 'driver_view';
+      setShellModeState('driver_view');
+      navigateToSpa('driver_view', { replace: true });
+    } else if (targetMode === 'master_ecosystem') {
+      const parsed = typeof window !== 'undefined'
+        ? parseRoute(window.location.pathname, window.location.search, window.location.hash)
+        : null;
+      const targetTab = parsed?.shellMode === 'master_ecosystem' ? parsed.activeTab : activeTab;
+      shellModeRef.current = 'master_ecosystem';
+      setShellModeState('master_ecosystem');
+      setActiveTabState(targetTab);
+      navigateToSpa('master_ecosystem', { tab: targetTab, replace: true });
+    }
+  };
+
+  // Verify Firestore Connection & Subscribe to Global Rules (`settings/global`)
   useEffect(() => {
     void testFirestoreConnection();
+    const unsubRules = subscribeToGlobalRules((rules) => {
+      if (!rules) return;
+      setPricingConfig((prev) => ({
+        ...prev,
+        minFareAOA: Math.max(500, rules.minRideFloorAOA),
+        baseFareAOA: rules.baseFareAOA,
+        perKmFareAOA: rules.perKmFareAOA,
+        perMinuteFareAOA: rules.perMinuteFareAOA,
+        dynamicMultiplier: rules.dynamicMultiplier
+      }));
+      const updatedPolicy = financialLedgerEngine.updateCommercialPolicy({
+        minRideFloorAOA: Math.max(500, rules.minRideFloorAOA),
+        commissionPercentage: Number((rules.commissionPercentage / 100).toFixed(2))
+      });
+      setCommercialPolicy(updatedPolicy);
+    });
+    return () => unsubRules();
   }, []);
 
   // Real Firebase Auth State Listener & Route Protection
@@ -731,8 +802,21 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setAuthUser(fbUser);
 
       if (!fbUser) {
+        if (import.meta.env.DEV && isDevAccessEnvironment() && hasStoredDevAccessSession()) {
+          const parsed = typeof window !== 'undefined'
+            ? parseRoute(window.location.pathname, window.location.search, window.location.hash)
+            : null;
+          const targetMode = parsed?.isKnownRoute && (parsed.shellMode === 'driver_view' || parsed.shellMode === 'master_ecosystem')
+            ? parsed.shellMode
+            : undefined;
+          applyDevUnrestrictedState(targetMode);
+          setAuthReady(true);
+          return;
+        }
+
         resolvedAuthRoleRef.current = 'PUBLIC';
         setResolvedAuthRole('PUBLIC');
+        setDevBypassActive(false);
         setPassengerProfile(null);
         setAuthenticatedDriverProfile(null);
         setAuthenticatedDriverRides([]);
@@ -763,6 +847,14 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const parsed = typeof window !== 'undefined'
           ? parseRoute(window.location.pathname, window.location.search, window.location.hash)
           : null;
+
+        if (import.meta.env.DEV && isDevAccessEnvironment() && hasStoredDevAccessSession() && res.status !== 'SUPER_ADMIN') {
+          const targetMode = parsed?.isKnownRoute && (parsed.shellMode === 'driver_view' || parsed.shellMode === 'master_ecosystem')
+            ? parsed.shellMode
+            : undefined;
+          applyDevUnrestrictedState(targetMode);
+          return;
+        }
 
         if (res.status === 'SUPER_ADMIN') {
           const wantsDriverView = parsed?.isKnownRoute && parsed.shellMode === 'driver_view';
@@ -2053,6 +2145,24 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // REAL FIREBASE AUTHENTICATION & CLEAN RETURN NAVIGATION
   // -------------------------------------------------------------
 
+  const unlockWithDevPin = (
+    pin: string,
+    target: 'master_ecosystem' | 'driver_view' = 'master_ecosystem'
+  ): boolean => {
+    if (!import.meta.env.DEV || !verifyDevAccessPin(pin)) {
+      return false;
+    }
+    persistDevAccessSession(true);
+    applyDevUnrestrictedState(target);
+    setTriggerDialpadOpen(false);
+    emitAnalyticsEvent('privilege_escalated', {
+      actor: 'dev_pin_unlock',
+      environment: 'DEVELOPMENT_ONLY',
+      targetMode: target
+    });
+    return true;
+  };
+
   const loginPassengerWithGoogle = async (): Promise<RoleResolutionResult> => {
     const result = await signInPassengerWithGoogle();
     if (result.status === 'PASSENGER') {
@@ -2062,8 +2172,24 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         passengerId: result.uid,
         name: result.name
       });
-    } else if (result.status === 'SUPER_ADMIN' || result.status === 'DRIVER') {
+    } else if (result.status === 'SUPER_ADMIN') {
       applyResolvedRoleState(result, { navigateToDashboard: true });
+      setTriggerDialpadOpen(false);
+      emitAnalyticsEvent('privilege_escalated', {
+        actor: result.email,
+        authMethod: 'firebase_google_oauth',
+        roleVerified: 'SUPER_ADMIN',
+        mode: 'ENTERPRISE_MASTER_CONSOLE'
+      });
+    } else if (result.status === 'DRIVER') {
+      applyResolvedRoleState(result, { navigateToDashboard: true });
+      setTriggerDialpadOpen(false);
+      emitAnalyticsEvent('app_opened', {
+        action: 'driver_authenticated',
+        method: 'firebase_google_oauth',
+        driverId: result.uid,
+        name: result.driverProfile.name
+      });
     }
     return result;
   };
@@ -2182,6 +2308,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const logoutAccount = async () => {
+    persistDevAccessSession(false);
+    setDevBypassActive(false);
     shellModeRef.current = 'public_passenger';
     resolvedAuthRoleRef.current = 'PUBLIC';
     setResolvedAuthRole('PUBLIC');
@@ -2418,9 +2546,11 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         authUser,
         authReady,
         resolvedAuthRole,
+        devBypassActive,
         passengerProfile,
         authenticatedDriverProfile,
         authenticatedDriverRides,
+        unlockWithDevPin,
         loginPassengerWithGoogle,
         loginWithEmailPassword,
         registerNewDriverQuick,
