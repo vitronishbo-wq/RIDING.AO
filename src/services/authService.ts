@@ -6,6 +6,7 @@
  */
 
 import {
+  GoogleAuthProvider,
   User,
   createUserWithEmailAndPassword,
   getAuth,
@@ -13,6 +14,7 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   updateProfile
 } from 'firebase/auth';
@@ -37,7 +39,14 @@ import {
 
 export const SUPER_ADMIN_EMAIL = 'silajunho@gmail.com';
 
-export type ResolvedAuthRole = 'PUBLIC' | 'DRIVER' | 'SUPER_ADMIN';
+export type ResolvedAuthRole = 'PUBLIC' | 'PASSENGER' | 'DRIVER' | 'SUPER_ADMIN';
+
+export interface AuthenticatedPassengerProfile {
+  uid: string;
+  name: string;
+  email: string;
+  photoUrl?: string;
+}
 
 export interface DriverDocUrls {
   livrete?: string;
@@ -96,6 +105,13 @@ export type RoleResolutionResult =
       driverProfile: AuthenticatedDriverProfile;
     }
   | {
+      status: 'PASSENGER';
+      uid: string;
+      email: string;
+      name: string;
+      photoUrl?: string;
+    }
+  | {
       status: 'NEEDS_EMAIL_VERIFICATION';
       uid: string;
       email: string;
@@ -137,6 +153,11 @@ function mapFirebaseAuthError(error: unknown): string {
       return 'A palavra-passe deve ter pelo menos 6 caracteres.';
     case 'auth/network-request-failed':
       return 'Falha de ligação à rede. Verifique a sua internet.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Janela do Google fechada antes de concluir o início de sessão.';
+    case 'auth/popup-blocked':
+      return 'O navegador bloqueou a janela do Google. Permita pop-ups e tente novamente.';
     default:
       return error instanceof Error ? error.message : 'Não foi possível concluir a autenticação.';
   }
@@ -264,17 +285,64 @@ export async function resolveUserRoleFromFirebase(user: User): Promise<RoleResol
     }
   } catch (err) {
     if (tokenRole !== 'DRIVER') {
-      return {
-        status: 'UNAUTHORIZED',
-        uid: user.uid,
-        email,
-        reason: 'Conta sem permissão de Motorista ou Super Admin.'
-      };
+      // Continue to check Passenger profile before returning UNAUTHORIZED
+      driverData = null;
+    } else {
+      handleFirestoreError(err, OperationType.GET, `drivers/${user.uid}`);
     }
-    handleFirestoreError(err, OperationType.GET, `drivers/${user.uid}`);
   }
 
   if (!driverData && tokenRole !== 'DRIVER') {
+    // 3. PASSENGER CHECK — Google One-Tap / Minimalist Passenger Sync (/users/{uid})
+    const isGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
+    const userRef = doc(db, 'users', user.uid);
+    let userDocData: Record<string, any> | null = null;
+    try {
+      const userSnap = await getDoc(userRef);
+      if (userSnap.exists()) {
+        userDocData = userSnap.data();
+      }
+    } catch {
+      // Ignore transient read errors
+    }
+
+    if (userDocData?.role === 'PASSENGER' || isGoogleProvider) {
+      const passengerName = String(userDocData?.name || user.displayName || email.split('@')[0] || 'Passageiro RIDING');
+      const photoUrl = typeof (userDocData?.photoUrl || user.photoURL) === 'string'
+        ? String(userDocData?.photoUrl || user.photoURL)
+        : undefined;
+
+      if (!userDocData && user.emailVerified) {
+        try {
+          const nowIso = new Date().toISOString();
+          await setDoc(
+            userRef,
+            {
+              id: user.uid,
+              name: passengerName,
+              email,
+              ...(photoUrl ? { photoUrl } : {}),
+              role: 'PASSENGER',
+              emailVerified: true,
+              createdAt: nowIso,
+              updatedAt: nowIso
+            },
+            { merge: true }
+          );
+        } catch (err) {
+          console.warn('[RIDING.ao Passenger AutoSync]:', err);
+        }
+      }
+
+      return {
+        status: 'PASSENGER',
+        uid: user.uid,
+        email,
+        name: passengerName,
+        ...(photoUrl ? { photoUrl } : {})
+      };
+    }
+
     return {
       status: 'UNAUTHORIZED',
       uid: user.uid,
@@ -559,6 +627,49 @@ export async function resendCurrentVerificationEmail(): Promise<void> {
 export async function sendAccountPasswordReset(email: string): Promise<void> {
   try {
     await sendPasswordResetEmail(auth, email.trim());
+  } catch (error) {
+    throw new Error(mapFirebaseAuthError(error));
+  }
+}
+
+export async function signInPassengerWithGoogle(): Promise<RoleResolutionResult> {
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const credential = await signInWithPopup(auth, provider);
+    const user = credential.user;
+    const email = (user.email || '').trim().toLowerCase();
+
+    if (!isSuperAdminEmailAddress(email)) {
+      let existingDriver = false;
+      try {
+        const dSnap = await getDoc(doc(db, 'drivers', user.uid));
+        existingDriver = dSnap.exists();
+      } catch {
+        existingDriver = false;
+      }
+
+      if (!existingDriver && user.emailVerified) {
+        const nowIso = new Date().toISOString();
+        const userRef = doc(db, 'users', user.uid);
+        const existingUserSnap = await getDoc(userRef).catch(() => null);
+        const payload: Record<string, any> = {
+          id: user.uid,
+          name: user.displayName || email.split('@')[0] || 'Passageiro RIDING',
+          email,
+          ...(user.photoURL ? { photoUrl: user.photoURL } : {}),
+          role: 'PASSENGER',
+          emailVerified: true,
+          updatedAt: nowIso
+        };
+        if (!existingUserSnap || !existingUserSnap.exists()) {
+          payload.createdAt = nowIso;
+        }
+        await setDoc(userRef, payload, { merge: true });
+      }
+    }
+
+    return await resolveUserRoleFromFirebase(user);
   } catch (error) {
     throw new Error(mapFirebaseAuthError(error));
   }

@@ -51,21 +51,34 @@ import {
 import { financialLedgerEngine } from '../utils/financialLedgerEngine';
 import { parseRoute, buildCanonicalPath, navigateToSpa, MasterTab, VALID_MASTER_TABS } from '../utils/spaRouter';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { auth } from '../services/firebase';
+import { auth, testFirestoreConnection } from '../services/firebase';
 import {
   AuthenticatedDriverProfile,
+  AuthenticatedPassengerProfile,
   AuthenticatedRideRecord,
   incrementDriverCompletedTripsInFirestore,
   registerDriverQuickOnboarding,
   ResolvedAuthRole,
   RoleResolutionResult,
   resolveUserRoleFromFirebase,
+  signInPassengerWithGoogle,
   signInUnifiedWithEmailPassword,
   signOutUnifiedSession,
   subscribeToIsolatedDriverData,
   updateIsolatedDriverStatus
 } from '../services/authService';
 import { publishLiveTripShare } from '../services/onboardingMediaService';
+import {
+  acceptRealtimeRide,
+  advanceRealtimeRideStatus,
+  cancelRealtimeRide,
+  createRealtimeRideRequest,
+  FirestoreRideDocument,
+  subscribeToDriverAssignedActiveRide,
+  subscribeToRideById,
+  subscribeToSearchingRides,
+  updateRealtimeRideDestination
+} from '../services/realtimeRidesService';
 
 interface MatchingCandidate {
   driver: DriverState;
@@ -104,8 +117,10 @@ interface SystemContextType {
   authUser: User | null;
   authReady: boolean;
   resolvedAuthRole: ResolvedAuthRole;
+  passengerProfile: AuthenticatedPassengerProfile | null;
   authenticatedDriverProfile: AuthenticatedDriverProfile | null;
   authenticatedDriverRides: AuthenticatedRideRecord[];
+  loginPassengerWithGoogle: () => Promise<RoleResolutionResult>;
   loginWithEmailPassword: (email: string, password: string) => Promise<RoleResolutionResult>;
   registerNewDriverQuick: (input: {
     name: string;
@@ -251,8 +266,25 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [resolvedAuthRole, setResolvedAuthRole] = useState<ResolvedAuthRole>('PUBLIC');
   const resolvedAuthRoleRef = useRef<ResolvedAuthRole>('PUBLIC');
   resolvedAuthRoleRef.current = resolvedAuthRole;
+  const [passengerProfile, setPassengerProfile] = useState<AuthenticatedPassengerProfile | null>(null);
   const [authenticatedDriverProfile, setAuthenticatedDriverProfile] = useState<AuthenticatedDriverProfile | null>(null);
   const [authenticatedDriverRides, setAuthenticatedDriverRides] = useState<AuthenticatedRideRecord[]>([]);
+  const [guestPassengerId] = useState<string>(() => {
+    const fallback = `pax_${Math.random().toString(36).slice(2, 10)}`;
+    if (typeof window === 'undefined') return fallback;
+    try {
+      const existing = window.localStorage.getItem('riding_guest_pax_id');
+      if (existing && /^pax_[a-zA-Z0-9_-]+$/.test(existing)) {
+        return existing;
+      }
+      window.localStorage.setItem('riding_guest_pax_id', fallback);
+      return fallback;
+    } catch {
+      return fallback;
+    }
+  });
+  const ignoredRideIdsRef = useRef<Set<string>>(new Set());
+  const assignedDriverRideRef = useRef<FirestoreRideDocument | null>(null);
 
   const setActiveTab = (tab: SystemContextType['activeTab']) => {
     setActiveTabState(tab);
@@ -577,6 +609,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (resolution.status === 'SUPER_ADMIN') {
       resolvedAuthRoleRef.current = 'SUPER_ADMIN';
       setResolvedAuthRole('SUPER_ADMIN');
+      setPassengerProfile(null);
       setAuthenticatedDriverProfile(null);
       setAuthenticatedDriverRides([]);
       setPrimaryState('MASTER');
@@ -614,6 +647,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (resolution.status === 'DRIVER') {
       resolvedAuthRoleRef.current = 'DRIVER';
       setResolvedAuthRole('DRIVER');
+      setPassengerProfile(null);
       setAuthenticatedDriverProfile(resolution.driverProfile);
       setPrimaryState('DRIVER');
       setSecondaryState('AUTHENTICATED');
@@ -643,9 +677,36 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
+    if (resolution.status === 'PASSENGER') {
+      resolvedAuthRoleRef.current = 'PASSENGER';
+      setResolvedAuthRole('PASSENGER');
+      setPassengerProfile({
+        uid: resolution.uid,
+        name: resolution.name,
+        email: resolution.email,
+        photoUrl: resolution.photoUrl
+      });
+      setAuthenticatedDriverProfile(null);
+      setAuthenticatedDriverRides([]);
+      setPrimaryState('PUBLIC');
+      setSecondaryState('LOCKED');
+      setUserRole('PASSENGER');
+      setMasterUnlocked(false);
+      const passengerIdentity = PRESET_IDENTITIES[1];
+      setCurrentIdentity({
+        ...passengerIdentity,
+        id: resolution.uid,
+        name: resolution.name,
+        emailMasked: resolution.email
+      });
+      setActivePermissions(passengerIdentity.defaultPermissions);
+      return;
+    }
+
     // Unverified / Blocked / Unauthorized -> remain strictly in PUBLIC view
     resolvedAuthRoleRef.current = 'PUBLIC';
     setResolvedAuthRole('PUBLIC');
+    setPassengerProfile(null);
     setAuthenticatedDriverProfile(null);
     setAuthenticatedDriverRides([]);
     setPrimaryState('PUBLIC');
@@ -657,6 +718,11 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActivePermissions(passengerIdentity.defaultPermissions);
   };
 
+  // Verify Firestore Connection on App Boot
+  useEffect(() => {
+    void testFirestoreConnection();
+  }, []);
+
   // Real Firebase Auth State Listener & Route Protection
   useEffect(() => {
     let active = true;
@@ -667,6 +733,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (!fbUser) {
         resolvedAuthRoleRef.current = 'PUBLIC';
         setResolvedAuthRole('PUBLIC');
+        setPassengerProfile(null);
         setAuthenticatedDriverProfile(null);
         setAuthenticatedDriverRides([]);
         setPrimaryState('PUBLIC');
@@ -756,6 +823,199 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return () => unsubscribe();
   }, [resolvedAuthRole, authenticatedDriverProfile?.uid]);
+
+  const mapFirestoreRideToActiveTrip = (fsRide: FirestoreRideDocument, prev?: ActiveTrip | null): ActiveTrip => {
+    const mappedStatus: ActiveTrip['status'] =
+      fsRide.status === 'searching'
+        ? 'requesting'
+        : fsRide.status === 'accepted'
+        ? 'driver_en_route'
+        : fsRide.status === 'arrived'
+        ? 'driver_arrived'
+        : fsRide.status === 'in_progress'
+        ? 'in_progress'
+        : 'completed';
+
+    const driverFromFirestore: DriverState | undefined = fsRide.driverId
+      ? {
+          id: fsRide.driverId,
+          name: fsRide.driverName || prev?.driver?.name || 'Motorista RIDING.ao',
+          phone: fsRide.driverPhone || prev?.driver?.phone || '+244 923 000 000',
+          photoUrl:
+            prev?.driver?.photoUrl ||
+            'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+          vehicleModel: fsRide.driverVehicleModel || prev?.driver?.vehicleModel || 'Viatura RIDING',
+          vehiclePlate: fsRide.driverPlate || prev?.driver?.vehiclePlate || 'LD-00-00',
+          rating: prev?.driver?.rating || 4.95,
+          totalTrips: prev?.driver?.totalTrips || 12,
+          status:
+            mappedStatus === 'in_progress'
+              ? 'in_trip'
+              : mappedStatus === 'completed'
+              ? 'online'
+              : 'arriving',
+          verified: typeof fsRide.driverVerified === 'boolean' ? fsRide.driverVerified : Boolean(prev?.driver?.verified),
+          welcomeAudioUrl: fsRide.driverVoiceUrl || prev?.driver?.welcomeAudioUrl,
+          lat: fsRide.driverLat ?? prev?.driver?.lat ?? fsRide.originLat,
+          lng: fsRide.driverLng ?? prev?.driver?.lng ?? fsRide.originLng,
+          heading: prev?.driver?.heading || 0,
+          speedKmH: mappedStatus === 'in_progress' ? 38 : 22,
+          geohash: prev?.driver?.geohash || 'kr7b1v',
+          walletBalanceAOA: prev?.driver?.walletBalanceAOA || 0,
+          lastGpsUpdate: Date.now()
+        }
+      : prev?.driver;
+
+    const originLoc: LuandaLocation =
+      prev?.origin || {
+        id: `orig_${fsRide.id}`,
+        name: fsRide.originName,
+        neighborhood: 'Luanda',
+        lat: fsRide.originLat,
+        lng: fsRide.originLng,
+        geohash: 'kr7b1v',
+        description: fsRide.originName
+      };
+
+    const destLoc: LuandaLocation = {
+      ...(prev?.destination || {
+        id: `dest_${fsRide.id}`,
+        name: fsRide.destinationName,
+        neighborhood: 'Luanda',
+        lat: fsRide.destinationLat,
+        lng: fsRide.destinationLng,
+        geohash: 'kr7b1r',
+        description: fsRide.destinationName
+      }),
+      name: fsRide.destinationName,
+      lat: fsRide.destinationLat,
+      lng: fsRide.destinationLng
+    };
+
+    return {
+      id: fsRide.id,
+      passengerId: fsRide.passengerId,
+      passengerName: fsRide.passengerName,
+      passengerPhone: fsRide.passengerPhone || '+244 923 100 200',
+      origin: originLoc,
+      destination: destLoc,
+      category: prev?.category || selectedCategory,
+      distanceKm: fsRide.distanceKm ?? prev?.distanceKm ?? 2.5,
+      durationMins: fsRide.durationMins ?? prev?.durationMins ?? 10,
+      priceAOA: fsRide.estimatedPriceAOA || prev?.priceAOA || 500,
+      status: mappedStatus,
+      driverId: fsRide.driverId || prev?.driverId,
+      driver: driverFromFirestore,
+      paymentMethod: (fsRide.paymentMethod as ActiveTrip['paymentMethod']) || prev?.paymentMethod || 'CASH',
+      paymentTier: (fsRide.paymentTier as ActiveTrip['paymentTier']) || prev?.paymentTier || 'TIER_3_MANUAL',
+      multicaixaRef: prev?.multicaixaRef,
+      paymentStatus: mappedStatus === 'completed' ? 'paid' : prev?.paymentStatus || 'pending',
+      settlementStatus:
+        mappedStatus === 'completed'
+          ? prev?.settlementStatus ||
+            (fsRide.paymentMethod === 'CASH' ? 'PENDING_RECONCILIATION' : 'SETTLED_CENTRAL')
+          : prev?.settlementStatus,
+      paymentIntentId: prev?.paymentIntentId,
+      paymentTransactionId: prev?.paymentTransactionId,
+      merchantTransactionID: prev?.merchantTransactionID,
+      isDestinoVivo: typeof fsRide.isDestinoVivo === 'boolean' ? fsRide.isDestinoVivo : prev?.isDestinoVivo,
+      entityName: prev?.entityName,
+      matchingDurationMs: prev?.matchingDurationMs || 18.5,
+      requestedAt: prev?.requestedAt || (Date.parse(fsRide.createdAt) || Date.now()),
+      acceptedAt: fsRide.acceptedAt ? Date.parse(fsRide.acceptedAt) || Date.now() : prev?.acceptedAt,
+      arrivedAt: fsRide.arrivedAt ? Date.parse(fsRide.arrivedAt) || Date.now() : prev?.arrivedAt,
+      startedAt: fsRide.startedAt ? Date.parse(fsRide.startedAt) || Date.now() : prev?.startedAt,
+      completedAt: fsRide.completedAt ? Date.parse(fsRide.completedAt) || Date.now() : prev?.completedAt,
+      rating: prev?.rating,
+      ratingComment: prev?.ratingComment,
+      routeCoordinates: [
+        [originLoc.lat, originLoc.lng],
+        [(originLoc.lat + destLoc.lat) / 2 + 0.004, (originLoc.lng + destLoc.lng) / 2 - 0.003],
+        [destLoc.lat, destLoc.lng]
+      ]
+    };
+  };
+
+  // PASSENGER & MASTER REAL-TIME LISTENER: Sync active ride document from Cloud Firestore
+  const activeTripId = activeTrip?.id;
+  useEffect(() => {
+    if (!activeTripId || shellMode === 'driver_view') {
+      return;
+    }
+
+    const unsubscribe = subscribeToRideById(activeTripId, (fsRide) => {
+      if (!fsRide) return;
+      if (fsRide.status === 'cancelled') {
+        setActiveTrip((prev) => (prev?.id === fsRide.id ? null : prev));
+        setDriverInviteActive(false);
+        return;
+      }
+
+      setActiveTrip((prev) => {
+        if (!prev || prev.id !== fsRide.id) return prev;
+        return mapFirestoreRideToActiveTrip(fsRide, prev);
+      });
+
+      if (fsRide.status === 'accepted') {
+        setDriverInviteActive(false);
+      }
+    });
+
+    return () => unsubscribe();
+  }, [activeTripId, shellMode]);
+
+  // DRIVER COCKPIT REAL-TIME LISTENER: Watch `rides` (`status == 'searching'`) + assigned active rides
+  const isCockpitDriverOnline =
+    resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile
+      ? authenticatedDriverProfile.status === 'online' && authenticatedDriverProfile.emailVerified
+      : drivers[0]?.status === 'online';
+
+  const cockpitDriverUid =
+    resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile
+      ? authenticatedDriverProfile.uid
+      : authUser?.uid || drivers[0]?.id || 'drv_manuel_01';
+
+  useEffect(() => {
+    if (shellMode !== 'driver_view' || !isCockpitDriverOnline) {
+      assignedDriverRideRef.current = null;
+      return;
+    }
+
+    const unsubAssigned = subscribeToDriverAssignedActiveRide(cockpitDriverUid, (assignedRide) => {
+      assignedDriverRideRef.current = assignedRide;
+      if (!assignedRide) return;
+
+      setDriverInviteActive(false);
+      setActiveTrip((prev) => mapFirestoreRideToActiveTrip(assignedRide, prev?.id === assignedRide.id ? prev : null));
+    });
+
+    const unsubSearching = subscribeToSearchingRides((searchingRides) => {
+      if (assignedDriverRideRef.current) return;
+
+      const available = searchingRides.filter((r) => !ignoredRideIdsRef.current.has(r.id));
+      const nextOffer = available[0];
+
+      if (!nextOffer) {
+        setDriverInviteActive(false);
+        setActiveTrip((prev) => (prev && prev.status === 'requesting' ? null : prev));
+        return;
+      }
+
+      setActiveTrip((prev) => {
+        if (prev && prev.id === nextOffer.id) {
+          return prev;
+        }
+        return mapFirestoreRideToActiveTrip(nextOffer, null);
+      });
+      setDriverInviteActive(true);
+      setDriverInviteCountdown((c) => (c > 0 ? c : 25));
+    });
+
+    return () => {
+      unsubAssigned();
+      unsubSearching();
+    };
+  }, [shellMode, isCockpitDriverOnline, cockpitDriverUid]);
 
   // SPA Route Synchronization & History (Back/Forward browser buttons with RBAC Route Guards)
   useEffect(() => {
@@ -989,6 +1249,21 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => clearTimeout(timer);
   }, [driverInviteActive, driverInviteCountdown]);
 
+    const getEffectivePassengerIdentity = () => {
+      if (resolvedAuthRoleRef.current === 'PASSENGER' && passengerProfile) {
+        return {
+          id: passengerProfile.uid,
+          name: passengerProfile.name,
+          phone: '+244 923 100 200'
+        };
+      }
+      return {
+        id: guestPassengerId,
+        name: 'Passageiro RIDING',
+        phone: '+244 923 100 200'
+      };
+    };
+
   // Request Trip (Fluxo B: Step 1 & 2)
   const requestTrip = (paymentMethod: ActiveTrip['paymentMethod']) => {
     const distanceKm = calculateHaversineDistanceKm(
@@ -1003,7 +1278,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
     const durationMins = Math.round(distanceKm * 2.8 + 4);
 
-    const tripId = `trip_${Date.now().toString().slice(-6)}`;
+    const tripId = `trip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const paxIdentity = getEffectivePassengerIdentity();
 
     // Matching Engine in-memory calculation (Stateless, SLA < 100ms)
     const startMatchTime = performance.now();
@@ -1042,12 +1318,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       idempotencyKey: `idemp_intent_${tripId}`,
       officialAmountAOA,
       paymentMethod,
-      passengerId: 'usr_p1'
+      passengerId: paxIdentity.id
     });
 
     const tx = financialLedgerEngine.createPaymentTransaction({
       paymentIntentId: intent.id,
-      phoneNumber: '+244 923 100 200'
+      phoneNumber: paxIdentity.phone
     });
 
     setFinancialIntents([...financialLedgerEngine.getAllIntents()]);
@@ -1055,9 +1331,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newTrip: ActiveTrip = {
       id: tripId,
-      passengerId: 'usr_p1',
-      passengerName: 'Domingos Neto',
-      passengerPhone: '+244 923 100 200',
+      passengerId: paxIdentity.id,
+      passengerName: paxIdentity.name,
+      passengerPhone: paxIdentity.phone,
       origin: selectedOrigin,
       destination: selectedDestination,
       category: selectedCategory,
@@ -1084,13 +1360,37 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setActiveTrip(newTrip);
 
-    // Update Firestore Realtime State
+    // Persist immediately to Cloud Firestore `rides` with status: 'searching'
+    const nowIso = new Date().toISOString();
+    void createRealtimeRideRequest({
+      id: tripId,
+      passengerId: paxIdentity.id,
+      passengerName: paxIdentity.name,
+      passengerPhone: paxIdentity.phone,
+      originName: selectedOrigin.name,
+      destinationName: selectedDestination.name,
+      originLat: selectedOrigin.lat,
+      originLng: selectedOrigin.lng,
+      destinationLat: selectedDestination.lat,
+      destinationLng: selectedDestination.lng,
+      estimatedPriceAOA: officialAmountAOA,
+      distanceKm,
+      durationMins,
+      paymentMethod,
+      status: 'searching',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }).catch((err) => {
+      console.warn('[RIDING.ao Ride Create Fallback]:', err);
+    });
+
+    // Update local simulator mirror
     setFirestoreData((prev) => ({
       ...prev,
       trip_requests: {
         ...prev.trip_requests,
         [tripId]: {
-          passengerId: 'usr_p1',
+          passengerId: paxIdentity.id,
           origin: selectedOrigin.name,
           destiny: selectedDestination.name,
           status: 'waiting'
@@ -1110,9 +1410,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       matchingLatencyMs: matchDuration
     });
 
-    // Send invite to top driver (Manuel Sebastião)
-    setDriverInviteActive(true);
-    setDriverInviteCountdown(15);
+    if (shellModeRef.current === 'master_ecosystem') {
+      setDriverInviteActive(true);
+      setDriverInviteCountdown(25);
+    }
   };
 
   // Request Intent-based Trip (Progressive Mobility Resolver)
@@ -1121,7 +1422,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     paymentMethod: ActiveTrip['paymentMethod'],
     paymentTier: 'TIER_1_INVISIBLE' | 'TIER_2_REFERENCE' | 'TIER_3_MANUAL' = 'TIER_1_INVISIBLE'
   ) => {
-    const tripId = `trip_${Date.now().toString().slice(-6)}`;
+    const tripId = `trip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const paxIdentity = getEffectivePassengerIdentity();
     const startMatchTime = performance.now();
 
     const candidates: MatchingCandidate[] = drivers
@@ -1161,12 +1463,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       idempotencyKey: `idemp_intent_${tripId}`,
       officialAmountAOA: officialPriceAOA,
       paymentMethod,
-      passengerId: 'usr_p1'
+      passengerId: paxIdentity.id
     });
 
     const tx = financialLedgerEngine.createPaymentTransaction({
       paymentIntentId: intent.id,
-      phoneNumber: '+244 923 100 200'
+      phoneNumber: paxIdentity.phone
     });
 
     setFinancialIntents([...financialLedgerEngine.getAllIntents()]);
@@ -1188,9 +1490,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const newTrip: ActiveTrip = {
       id: tripId,
-      passengerId: 'usr_p1',
-      passengerName: 'Domingos Neto',
-      passengerPhone: '+244 923 100 200',
+      passengerId: paxIdentity.id,
+      passengerName: paxIdentity.name,
+      passengerPhone: paxIdentity.phone,
       origin: plan.pickupLocation,
       destination: plan.dropoffLocation,
       category: selectedCategory,
@@ -1221,12 +1523,38 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     setActiveTrip(newTrip);
 
+    // Persist immediately to Cloud Firestore `rides` with status: 'searching'
+    const nowIso = new Date().toISOString();
+    void createRealtimeRideRequest({
+      id: tripId,
+      passengerId: paxIdentity.id,
+      passengerName: paxIdentity.name,
+      passengerPhone: paxIdentity.phone,
+      originName: plan.pickupLocation.name,
+      destinationName: plan.dropoffLocation.name,
+      originLat: plan.pickupLocation.lat,
+      originLng: plan.pickupLocation.lng,
+      destinationLat: plan.dropoffLocation.lat,
+      destinationLng: plan.dropoffLocation.lng,
+      estimatedPriceAOA: officialPriceAOA,
+      distanceKm: plan.distanceKm,
+      durationMins: plan.durationMins,
+      paymentMethod,
+      paymentTier,
+      isDestinoVivo: plan.isDestinoVivo,
+      status: 'searching',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }).catch((err) => {
+      console.warn('[RIDING.ao Intent Ride Create Fallback]:', err);
+    });
+
     setFirestoreData((prev) => ({
       ...prev,
       trip_requests: {
         ...prev.trip_requests,
         [tripId]: {
-          passengerId: 'usr_p1',
+          passengerId: paxIdentity.id,
           origin: plan.pickupLocation.name,
           destiny: plan.dropoffLocation.name,
           status: 'waiting'
@@ -1247,12 +1575,19 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       matchingLatencyMs: matchDuration
     });
 
-    setDriverInviteActive(true);
-    setDriverInviteCountdown(15);
+    if (shellModeRef.current === 'master_ecosystem') {
+      setDriverInviteActive(true);
+      setDriverInviteCountdown(25);
+    }
   };
 
   // Live Dynamic Destination update during ride (Destino Vivo)
   const updateLiveDestination = (refinedCoord: { lat: number; lng: number }, name?: string) => {
+    const currentTrip = activeTrip;
+    if (currentTrip) {
+      const updatedName = name || `${currentTrip.destination.name} (Pino Ajustado)`;
+      void updateRealtimeRideDestination(currentTrip.id, updatedName, refinedCoord.lat, refinedCoord.lng);
+    }
     setActiveTrip((prev) => {
       if (!prev) return null;
       const updatedDestination: LuandaLocation = {
@@ -1314,6 +1649,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         : null;
 
     const matchedDriver = isolatedDriver || currentCandidates[0]?.driver || drivers[0];
+    const firestoreDriverId =
+      (resolvedAuthRole === 'DRIVER' && authenticatedDriverProfile?.uid) ||
+      authUser?.uid ||
+      matchedDriver.id;
 
     setDriverInviteActive(false);
     setActiveTrip((prev) =>
@@ -1321,19 +1660,35 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? {
             ...prev,
             status: 'driver_en_route',
-            driverId: matchedDriver.id,
-            driver: matchedDriver,
+            driverId: firestoreDriverId,
+            driver: { ...matchedDriver, id: firestoreDriverId },
             acceptedAt: Date.now()
           }
         : null
     );
+
+    if (authUser) {
+      void acceptRealtimeRide(activeTrip.id, {
+        driverId: firestoreDriverId,
+        driverName: matchedDriver.name,
+        driverPhone: matchedDriver.phone,
+        driverVehicleModel: matchedDriver.vehicleModel,
+        driverPlate: matchedDriver.vehiclePlate,
+        driverVerified: Boolean(matchedDriver.verified),
+        driverVoiceUrl: matchedDriver.welcomeAudioUrl || '',
+        driverLat: matchedDriver.lat,
+        driverLng: matchedDriver.lng
+      }).catch((err) => {
+        console.warn('[RIDING.ao Accept Ride Firestore Fallback]:', err);
+      });
+    }
 
     // Update driver status
     setDrivers((prev) =>
       prev.map((d) => (d.id === matchedDriver.id ? { ...d, status: 'arriving' } : d))
     );
 
-    // Update Firestore active_trips
+    // Update Firestore active_trips mirror
     setFirestoreData((prev) => ({
       ...prev,
       trip_requests: {
@@ -1343,8 +1698,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       active_trips: {
         ...prev.active_trips,
         [activeTrip.id]: {
-          driverId: matchedDriver.id,
-          passengerId: 'usr_p1',
+          driverId: firestoreDriverId,
+          passengerId: activeTrip.passengerId,
           startTime: new Date().toISOString(),
           routePolyline: 'encoded_poly_kr7b'
         }
@@ -1353,9 +1708,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     emitAnalyticsEvent('driver_accepted', {
       tripId: activeTrip.id,
-      driverId: matchedDriver.id,
+      driverId: firestoreDriverId,
       driverName: matchedDriver.name,
-      acceptedWithinSec: 15 - driverInviteCountdown
+      acceptedWithinSec: Math.max(0, 25 - driverInviteCountdown)
     });
   };
 
@@ -1363,6 +1718,11 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const driverArrivedAtPickup = () => {
     if (!activeTrip) return;
     setActiveTrip((prev) => (prev ? { ...prev, status: 'driver_arrived', arrivedAt: Date.now() } : null));
+    if (authUser) {
+      void advanceRealtimeRideStatus(activeTrip.id, 'arrived', {
+        arrivedAt: new Date().toISOString()
+      }).catch(() => {});
+    }
 
     emitAnalyticsEvent('driver_arrived', {
       tripId: activeTrip.id,
@@ -1375,6 +1735,11 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const startTripProgression = () => {
     if (!activeTrip) return;
     setActiveTrip((prev) => (prev ? { ...prev, status: 'in_progress', startedAt: Date.now() } : null));
+    if (authUser) {
+      void advanceRealtimeRideStatus(activeTrip.id, 'in_progress', {
+        startedAt: new Date().toISOString()
+      }).catch(() => {});
+    }
     setDrivers((prev) =>
       prev.map((d) => (d.id === activeTrip.driverId ? { ...d, status: 'in_trip', speedKmH: 42 } : d))
     );
@@ -1522,6 +1887,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         : null
     );
 
+    if (authUser) {
+      void advanceRealtimeRideStatus(activeTrip.id, 'completed', {
+        completedAt: new Date(now).toISOString()
+      }).catch(() => {});
+    }
+
     // Ingest into Sovereign Financial Ledger Engine (Chapter 17)
     const eventType = isCashOrTier3 ? 'CASH_CONFIRMED' : 'PAYMENT_RECEIVED';
     const merchantTxId = activeTrip.merchantTransactionID || `MTX_RIDING_${activeTrip.id}_${now.toString().slice(-6)}`;
@@ -1658,6 +2029,17 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const cancelTrip = () => {
     if (!activeTrip) return;
+    if (shellModeRef.current === 'driver_view' && activeTrip.status === 'requesting') {
+      // Driver ignored offer locally without cancelling passenger search
+      ignoredRideIdsRef.current.add(activeTrip.id);
+      setDriverInviteActive(false);
+      setActiveTrip(null);
+      return;
+    }
+
+    if (activeTrip.status === 'requesting' || activeTrip.status === 'driver_en_route') {
+      void cancelRealtimeRide(activeTrip.id, 'Cancelado pelo passageiro');
+    }
     setActiveTrip(null);
     setDriverInviteActive(false);
     setDrivers((prev) => prev.map((d) => ({ ...d, status: 'online', speedKmH: 0 })));
@@ -1670,6 +2052,21 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // -------------------------------------------------------------
   // REAL FIREBASE AUTHENTICATION & CLEAN RETURN NAVIGATION
   // -------------------------------------------------------------
+
+  const loginPassengerWithGoogle = async (): Promise<RoleResolutionResult> => {
+    const result = await signInPassengerWithGoogle();
+    if (result.status === 'PASSENGER') {
+      applyResolvedRoleState(result);
+      emitAnalyticsEvent('app_opened', {
+        action: 'passenger_google_synced',
+        passengerId: result.uid,
+        name: result.name
+      });
+    } else if (result.status === 'SUPER_ADMIN' || result.status === 'DRIVER') {
+      applyResolvedRoleState(result, { navigateToDashboard: true });
+    }
+    return result;
+  };
 
   const loginWithEmailPassword = async (email: string, password: string): Promise<RoleResolutionResult> => {
     const result = await signInUnifiedWithEmailPassword(email, password);
@@ -1788,6 +2185,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     shellModeRef.current = 'public_passenger';
     resolvedAuthRoleRef.current = 'PUBLIC';
     setResolvedAuthRole('PUBLIC');
+    setPassengerProfile(null);
     setAuthenticatedDriverProfile(null);
     setAuthenticatedDriverRides([]);
     setSecondaryState('LOCKED');
@@ -2020,8 +2418,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         authUser,
         authReady,
         resolvedAuthRole,
+        passengerProfile,
         authenticatedDriverProfile,
         authenticatedDriverRides,
+        loginPassengerWithGoogle,
         loginWithEmailPassword,
         registerNewDriverQuick,
         refreshAuthenticatedDriverProfile,

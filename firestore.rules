@@ -261,6 +261,12 @@ service cloud.firestore {
         (isSuperAdminEmail() && isOwner(userId) && incoming().role == 'SUPER_ADMIN') ||
         (
           isOwner(userId) &&
+          incoming().role == 'PASSENGER' &&
+          request.auth.token.email_verified == true &&
+          !incoming().keys().hasAny(['isAdmin', 'isMaster', 'isSuperAdmin', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'rating'])
+        ) ||
+        (
+          isOwner(userId) &&
           incoming().role == 'DRIVER' &&
           incoming().emailVerified == false &&
           !incoming().keys().hasAny(['isAdmin', 'isMaster', 'isSuperAdmin', 'walletBalanceAOA', 'commissionRate', 'isVerified', 'rating'])
@@ -364,30 +370,99 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidRideCreate() {
+      let d = incoming();
+      return d.keys().hasAll([
+          'id', 'passengerId', 'originName', 'destinationName',
+          'originLat', 'originLng', 'destinationLat', 'destinationLng',
+          'estimatedPriceAOA', 'status', 'createdAt'
+        ]) &&
+        d.id is string && d.id.size() > 0 && d.id.size() <= 128 &&
+        d.passengerId is string && d.passengerId.size() > 0 && d.passengerId.size() <= 128 &&
+        d.originName is string && d.originName.size() > 0 && d.originName.size() <= 200 &&
+        d.destinationName is string && d.destinationName.size() > 0 && d.destinationName.size() <= 200 &&
+        d.originLat is number && d.originLng is number &&
+        d.destinationLat is number && d.destinationLng is number &&
+        d.estimatedPriceAOA is number && d.estimatedPriceAOA >= 500 &&
+        (d.status == 'searching' || d.status == 'REQUESTED' || d.status == 'SEARCHING') &&
+        d.createdAt is string && d.createdAt.size() <= 64 &&
+        !d.keys().hasAny(['driverShareAOA', 'platformCommissionAOA', 'payoutStatus', 'paymentStatus', 'isAdmin', 'isMaster']);
+    }
+
     match /rides/{rideId} {
-      allow get: if isSuperAdmin() || (
-        isVerifiedAuth() && (
-          resource.data.passengerId == request.auth.uid ||
-          resource.data.driverId == request.auth.uid
-        )
+      allow get: if isValidId(rideId) && (
+        isSuperAdmin() ||
+        isAuthenticated() ||
+        resource.data.passengerId.matches('^pax_[a-zA-Z0-9_\\-]+$')
       );
       allow list: if isSuperAdmin() || (
-        isVerifiedAuth() && (
+        isAuthenticated() && (
+          resource.data.status == 'searching' ||
           resource.data.driverId == request.auth.uid ||
           resource.data.passengerId == request.auth.uid
         )
       );
-      allow create: if isVerifiedAuth() &&
-        isOwner(incoming().passengerId) &&
-        (incoming().status == 'REQUESTED' || incoming().status == 'SEARCHING') &&
-        !incoming().keys().hasAny(['driverShareAOA', 'platformCommissionAOA', 'payoutStatus', 'paymentStatus']);
-      allow update: if isSuperAdmin() || (
-        isVerifiedAuth() && (
-          (isOwner(existing().passengerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt']) && incoming().status == 'CANCELLED') ||
-          (isOwner(existing().driverId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driverLat', 'driverLng', 'updatedAt']) && (incoming().status == 'ACCEPTED' || incoming().status == 'ARRIVED' || incoming().status == 'IN_PROGRESS'))
-        ) && !incoming().diff(existing()).affectedKeys().hasAny(['fareAOA', 'priceAOA', 'quotedPriceAOA', 'platformCommissionAOA', 'driverShareAOA', 'paymentStatus', 'splitRule'])
+      allow create: if isValidId(rideId) &&
+        isValidRideCreate() &&
+        (
+          (isAuthenticated() && incoming().passengerId == request.auth.uid) ||
+          incoming().passengerId.matches('^pax_[a-zA-Z0-9_\\-]+$')
+        );
+      allow update: if isValidId(rideId) && (
+        isSuperAdmin() ||
+        (
+          // Driver accepts a searching ride atomically
+          isAuthenticated() &&
+          existing().status == 'searching' &&
+          incoming().status == 'accepted' &&
+          incoming().driverId == request.auth.uid &&
+          incoming().passengerId == existing().passengerId &&
+          incoming().estimatedPriceAOA == existing().estimatedPriceAOA &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'driverId', 'driverName', 'driverPhone',
+            'driverVehicleModel', 'driverPlate', 'driverVerified',
+            'driverVoiceUrl', 'driverLat', 'driverLng', 'acceptedAt', 'updatedAt'
+          ])
+        ) ||
+        (
+          // Assigned driver advances ride lifecycle
+          isAuthenticated() &&
+          existing().driverId == request.auth.uid &&
+          existing().status in ['accepted', 'arrived', 'in_progress'] &&
+          incoming().status in ['accepted', 'arrived', 'in_progress', 'completed'] &&
+          incoming().passengerId == existing().passengerId &&
+          incoming().driverId == existing().driverId &&
+          incoming().estimatedPriceAOA == existing().estimatedPriceAOA &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'driverLat', 'driverLng', 'arrivedAt', 'startedAt', 'completedAt', 'updatedAt'
+          ])
+        ) ||
+        (
+          // Passenger cancels an open/accepted ride
+          (
+            (isAuthenticated() && existing().passengerId == request.auth.uid) ||
+            existing().passengerId.matches('^pax_[a-zA-Z0-9_\\-]+$')
+          ) &&
+          existing().status in ['searching', 'accepted'] &&
+          incoming().status == 'cancelled' &&
+          incoming().passengerId == existing().passengerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt'])
+        ) ||
+        (
+          // Passenger adjusts Destino Vivo pin during ride
+          (
+            (isAuthenticated() && existing().passengerId == request.auth.uid) ||
+            existing().passengerId.matches('^pax_[a-zA-Z0-9_\\-]+$')
+          ) &&
+          existing().status in ['searching', 'accepted', 'arrived', 'in_progress'] &&
+          incoming().status == existing().status &&
+          incoming().passengerId == existing().passengerId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'destinationName', 'destinationLat', 'destinationLng', 'updatedAt'
+          ])
+        )
       );
-      allow delete: if false;
+      allow delete: if isSuperAdmin();
     }
 
     match /active_trips/{tripId} {
