@@ -9,9 +9,10 @@
  * - Zero ruído de engenharia (SQLCipher, GPS Simulator, Época Token rodam em segundo plano)
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSystem } from '../../context/SystemContext';
-import { formatAOA } from '../../utils/geohashUtils';
+import { RidingDarkMap } from '../maps/RidingDarkMap';
+import { formatAOA, HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../../utils/geohashUtils';
 import {
   checkAndSyncEmailVerification,
   completeDriverBasicProfile,
@@ -80,10 +81,15 @@ export const DriverProductionCockpit: React.FC = () => {
           name: authenticatedDriverProfile.name,
           status: authenticatedDriverProfile.status,
           walletBalanceAOA: authenticatedDriverProfile.walletBalanceAOA,
-          lat: authenticatedDriverProfile.lat,
-          lng: authenticatedDriverProfile.lng
+          lat: Number.isFinite(authenticatedDriverProfile.lat) ? authenticatedDriverProfile.lat : HUAMBO_DEFAULT_LAT,
+          lng: Number.isFinite(authenticatedDriverProfile.lng) ? authenticatedDriverProfile.lng : HUAMBO_DEFAULT_LNG,
+          heading: 0
         }
-      : drivers[0];
+      : {
+          ...drivers[0],
+          lat: Number.isFinite(drivers[0]?.lat) ? drivers[0].lat : HUAMBO_DEFAULT_LAT,
+          lng: Number.isFinite(drivers[0]?.lng) ? drivers[0].lng : HUAMBO_DEFAULT_LNG
+        };
 
   const isOnline = currentDriver.status !== 'offline';
 
@@ -196,7 +202,6 @@ export const DriverProductionCockpit: React.FC = () => {
   const [slideProgress, setSlideProgress] = useState<number>(0);
   const [isSliding, setIsSliding] = useState<boolean>(false);
   const slideTrackRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastSpokenKeyRef = useRef<string>('');
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
@@ -318,201 +323,33 @@ export const DriverProductionCockpit: React.FC = () => {
     }
   }, [activeTrip?.status]);
 
-  // Full-screen automotive dark navigation map canvas (Luanda)
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const prefersReducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    let animId = 0;
-    let pulse = 0;
-
-    const activePoints: [number, number][] = [
-      [currentDriver.lat, currentDriver.lng],
-      ...(activeTrip && activeTrip.status !== 'completed'
+  // Real CartoDB Dark Matter Map Data
+  const driverMapData = useMemo(() => {
+    const showTripRoute = Boolean(activeTrip && activeTrip.status !== 'completed');
+    const routePoints: [number, number][] =
+      showTripRoute && activeTrip
         ? [
-            [activeTrip.origin.lat, activeTrip.origin.lng] as [number, number],
-            [activeTrip.destination.lat, activeTrip.destination.lng] as [number, number]
+            [activeTrip.origin.lat, activeTrip.origin.lng],
+            [activeTrip.destination.lat, activeTrip.destination.lng]
           ]
-        : [])
+        : [];
+    const originPoint =
+      showTripRoute && activeTrip ? { lat: activeTrip.origin.lat, lng: activeTrip.origin.lng } : null;
+    const destinationPoint =
+      showTripRoute && activeTrip ? { lat: activeTrip.destination.lat, lng: activeTrip.destination.lng } : null;
+
+    const autoFitPoints: [number, number][] = [
+      [currentDriver.lat, currentDriver.lng],
+      ...routePoints
     ];
-    const rawMinLat = Math.min(...activePoints.map((p) => p[0]));
-    const rawMaxLat = Math.max(...activePoints.map((p) => p[0]));
-    const rawMinLng = Math.min(...activePoints.map((p) => p[1]));
-    const rawMaxLng = Math.max(...activePoints.map((p) => p[1]));
-    const padLat = Math.max(0.025, (rawMaxLat - rawMinLat) * 0.35);
-    const padLng = Math.max(0.025, (rawMaxLng - rawMinLng) * 0.35);
 
-    const minLat = rawMinLat - padLat;
-    const maxLat = rawMaxLat + padLat;
-    const minLng = rawMinLng - padLng;
-    const maxLng = rawMaxLng + padLng;
-
-    const showLuandaOverlay =
-      maxLat >= -9.12 && minLat <= -8.70 && maxLng >= 13.08 && minLng <= 13.45;
-
-    const project = (lat: number, lng: number, w: number, h: number) => ({
-      x: ((lng - minLng) / Math.max(0.0001, maxLng - minLng)) * w,
-      y: ((maxLat - lat) / Math.max(0.0001, maxLat - minLat)) * h
-    });
-
-    const render = () => {
-      pulse = prefersReducedMotion ? 0 : (pulse + 0.045) % (Math.PI * 2);
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetW = Math.max(320, Math.round(rect.width * dpr));
-      const targetH = Math.max(480, Math.round(rect.height * dpr));
-
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-
-      const w = canvas.width;
-      const h = canvas.height;
-
-      // Automotive obsidian night surface
-      ctx.fillStyle = '#070B11';
-      ctx.fillRect(0, 0, w, h);
-
-      if (showLuandaOverlay) {
-        // Luanda Atlantic coastline
-        ctx.fillStyle = '#0B1B30';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(w * 0.42, 0);
-        ctx.quadraticCurveTo(w * 0.32, h * 0.28, w * 0.22, h * 0.54);
-        ctx.quadraticCurveTo(w * 0.12, h * 0.78, w * 0.03, h);
-        ctx.lineTo(0, h);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.25)';
-        ctx.lineWidth = 2 * dpr;
-        ctx.stroke();
-
-        // Subtle urban arterial roads
-        const pMarginal = project(-8.8095, 13.2384, w, h);
-        const pMutamba = project(-8.8142, 13.2335, w, h);
-        const pAirport = project(-8.8584, 13.2312, w, h);
-        const pTalatona = project(-8.9182, 13.1802, w, h);
-        const pKilamba = project(-8.995, 13.256, w, h);
-        const pViana = project(-8.905, 13.372, w, h);
-
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-        ctx.lineWidth = 4 * dpr;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(pMarginal.x, pMarginal.y);
-        ctx.lineTo(pMutamba.x, pMutamba.y);
-        ctx.lineTo(pAirport.x, pAirport.y);
-        ctx.lineTo(pTalatona.x, pTalatona.y);
-        ctx.lineTo(pKilamba.x, pKilamba.y);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(pAirport.x, pAirport.y);
-        ctx.lineTo(pViana.x, pViana.y);
-        ctx.stroke();
-      }
-
-      // Secondary neighborhood grid
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-      ctx.lineWidth = 1 * dpr;
-      for (let i = 1; i < 6; i++) {
-        ctx.beginPath();
-        ctx.moveTo((w / 6) * i, 0);
-        ctx.lineTo((w / 6) * i, h);
-        ctx.stroke();
-      }
-      for (let j = 1; j < 8; j++) {
-        ctx.beginPath();
-        ctx.moveTo(0, (h / 8) * j);
-        ctx.lineTo(w, (h / 8) * j);
-        ctx.stroke();
-      }
-
-      // Active route navigation polyline
-      if (activeTrip && activeTrip.status !== 'completed') {
-        const pOrig = project(activeTrip.origin.lat, activeTrip.origin.lng, w, h);
-        const pDest = project(activeTrip.destination.lat, activeTrip.destination.lng, w, h);
-
-        // Route glow
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.28)';
-        ctx.lineWidth = 10 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(pOrig.x, pOrig.y);
-        ctx.lineTo(pDest.x, pDest.y);
-        ctx.stroke();
-
-        // Route core
-        ctx.strokeStyle = '#10B981';
-        ctx.lineWidth = 4 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(pOrig.x, pOrig.y);
-        ctx.lineTo(pDest.x, pDest.y);
-        ctx.stroke();
-
-        // Pickup beacon (emerald)
-        ctx.fillStyle = '#10B981';
-        ctx.beginPath();
-        ctx.arc(pOrig.x, pOrig.y, 8 * dpr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2 * dpr;
-        ctx.stroke();
-
-        // Destination beacon (red)
-        ctx.fillStyle = '#EF4444';
-        ctx.beginPath();
-        ctx.arc(pDest.x, pDest.y, 8 * dpr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2 * dpr;
-        ctx.stroke();
-      }
-
-      // Driver vehicle beacon (centered / live position)
-      const drvPt = project(currentDriver.lat, currentDriver.lng, w, h);
-
-      // Online radar ring
-      if (isOnline) {
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
-        ctx.beginPath();
-        ctx.arc(drvPt.x, drvPt.y, (26 + Math.sin(pulse) * 6) * dpr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Vehicle navigation arrow
-      ctx.save();
-      ctx.translate(drvPt.x, drvPt.y);
-      ctx.fillStyle = isOnline ? '#FFC107' : '#64748B';
-      ctx.beginPath();
-      ctx.moveTo(0, -13 * dpr);
-      ctx.lineTo(10 * dpr, 10 * dpr);
-      ctx.lineTo(0, 5 * dpr);
-      ctx.lineTo(-10 * dpr, 10 * dpr);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#070B11';
-      ctx.lineWidth = 2 * dpr;
-      ctx.stroke();
-      ctx.restore();
-
-      if (!prefersReducedMotion) {
-        animId = requestAnimationFrame(render);
-      }
+    return {
+      routePoints,
+      originPoint,
+      destinationPoint,
+      autoFitPoints
     };
-
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
-  }, [activeTrip, currentDriver.lat, currentDriver.lng, isOnline]);
+  }, [activeTrip, currentDriver.lat, currentDriver.lng]);
 
   // Handlers
   const showToast = (msg: string) => {
@@ -700,12 +537,25 @@ export const DriverProductionCockpit: React.FC = () => {
 
   return (
     <div className="relative w-full h-full bg-[#070B11] text-white overflow-hidden select-none flex flex-col">
-      {/* 1. FULL-SCREEN AUTOMOTIVE NIGHT MAP (85%+ Viewport) */}
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full block"
-        aria-label="Mapa de condução em Luanda"
-      />
+      {/* 1. FULL-SCREEN AUTOMOTIVE DARK MAP (CartoDB Dark Matter + OpenStreetMap) */}
+      <div className="absolute inset-0 z-0">
+        <RidingDarkMap
+          center={[currentDriver.lat, currentDriver.lng]}
+          zoom={15}
+          fitPaddingBottom={220}
+          driverPoint={{
+            lat: currentDriver.lat,
+            lng: currentDriver.lng,
+            online: isOnline,
+            heading: currentDriver.heading || 0
+          }}
+          originPoint={driverMapData.originPoint}
+          destinationPoint={driverMapData.destinationPoint}
+          routePoints={driverMapData.routePoints}
+          routeDashed={activeTrip?.status === 'requesting'}
+          autoFitPoints={driverMapData.autoFitPoints}
+        />
+      </div>
 
       {/* 2. TOP MINIMAL OVERLAY BAR (Back to Passenger + Isolated Driver Wallet + Voice + Logout) */}
       <div className="relative z-20 px-3 pt-3 pb-2 flex items-center justify-between gap-2 bg-gradient-to-b from-[#070B11]/90 via-[#070B11]/60 to-transparent">

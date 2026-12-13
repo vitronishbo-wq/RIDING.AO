@@ -393,6 +393,15 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     geohash: HUAMBO_DEFAULT_GEOHASH,
     description: 'Coordenadas padrão (Huambo)'
   };
+  const huamboDefaultDestination: LuandaLocation = {
+    id: 'loc_dest_huambo_fallback',
+    name: 'Cidade Alta / Cacilhas (Huambo)',
+    neighborhood: 'Huambo',
+    lat: -12.7685,
+    lng: 15.751,
+    geohash: encodeGeohash(-12.7685, 15.751, 6),
+    description: 'Centro / Bairro Cacilhas (Huambo)'
+  };
   const [passengerGpsLocation, setPassengerGpsLocation] = useState<LuandaLocation>(huamboDefaultLocation);
 
   // V2 Shell & Identity state
@@ -408,7 +417,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [drivers, setDrivers] = useState<DriverState[]>(INITIAL_DRIVERS);
   const [selectedOrigin, setSelectedOrigin] = useState<LuandaLocation>(huamboDefaultLocation);
-  const [selectedDestination, setSelectedDestination] = useState<LuandaLocation>(LUANDA_LOCATIONS[1]);
+  const [selectedDestination, setSelectedDestination] = useState<LuandaLocation>(huamboDefaultDestination);
   const [selectedCategory, setSelectedCategory] = useState<TripCategory>(TRIP_CATEGORIES[0]);
   const [activeTrip, setActiveTrip] = useState<ActiveTrip | null>(null);
   const [passengerWalletAOA, setPassengerWalletAOA] = useState<number>(35000);
@@ -1176,6 +1185,41 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       navigator.geolocation.clearWatch(watchId);
     };
   }, [shellMode]);
+
+  // REAL DEVICE GEOLOCATION: Initial fix on entering /driver (even before going Online)
+  useEffect(() => {
+    if (shellMode !== 'driver_view') return;
+    let active = true;
+
+    const applyLocalDriverPreview = (lat: number, lng: number) => {
+      if (!active || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const geohash = encodeGeohash(lat, lng, 6);
+      if (resolvedAuthRoleRef.current === 'DRIVER') {
+        setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, lat, lng, geohash } : prev));
+      } else {
+        setDrivers((prev) =>
+          prev.map((d, idx) =>
+            idx === 0 || d.id === cockpitDriverUid ? { ...d, lat, lng, geohash } : d
+          )
+        );
+      }
+    };
+
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      applyLocalDriverPreview(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => applyLocalDriverPreview(pos.coords.latitude, pos.coords.longitude),
+      () => applyLocalDriverPreview(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [shellMode, cockpitDriverUid]);
 
   // REAL DEVICE GEOLOCATION: Online Driver (/driver) -> syncs to React state + Firestore
   const lastDriverFirestoreSyncRef = useRef<number>(0);
@@ -2658,16 +2702,24 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             void updateIsolatedDriverStatus(driverId, nextStatus, { lat, lng, geohash });
           },
           () => {
-            const lat = Number.isFinite(authenticatedDriverProfile.lat) ? authenticatedDriverProfile.lat : HUAMBO_DEFAULT_LAT;
-            const lng = Number.isFinite(authenticatedDriverProfile.lng) ? authenticatedDriverProfile.lng : HUAMBO_DEFAULT_LNG;
-            void updateIsolatedDriverStatus(driverId, nextStatus, {
-              lat,
-              lng,
-              geohash: encodeGeohash(lat, lng, 6)
-            });
+            const hasValidNonSeedCoords =
+              Number.isFinite(authenticatedDriverProfile.lat) &&
+              Number.isFinite(authenticatedDriverProfile.lng) &&
+              !(Math.abs(authenticatedDriverProfile.lat - (-8.8235)) < 0.002 && Math.abs(authenticatedDriverProfile.lng - 13.236) < 0.002);
+            const lat = hasValidNonSeedCoords ? authenticatedDriverProfile.lat : HUAMBO_DEFAULT_LAT;
+            const lng = hasValidNonSeedCoords ? authenticatedDriverProfile.lng : HUAMBO_DEFAULT_LNG;
+            const geohash = encodeGeohash(lat, lng, 6);
+            setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, lat, lng, geohash } : prev));
+            void updateIsolatedDriverStatus(driverId, nextStatus, { lat, lng, geohash });
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
         );
+      } else if (nextStatus === 'online') {
+        void updateIsolatedDriverStatus(driverId, nextStatus, {
+          lat: HUAMBO_DEFAULT_LAT,
+          lng: HUAMBO_DEFAULT_LNG,
+          geohash: HUAMBO_DEFAULT_GEOHASH
+        });
       } else {
         void updateIsolatedDriverStatus(driverId, nextStatus);
       }
@@ -2695,8 +2747,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setActiveTrip(null);
     setDriverInviteActive(false);
     setDrivers(INITIAL_DRIVERS);
-    setSelectedOrigin(LUANDA_LOCATIONS[0]);
-    setSelectedDestination(LUANDA_LOCATIONS[1]);
+    setSelectedOrigin(huamboDefaultLocation);
+    setSelectedDestination(huamboDefaultDestination);
   };
 
   return (

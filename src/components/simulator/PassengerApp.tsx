@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSystem } from '../../context/SystemContext';
 import { DeviceViewportWrapper } from '../shell/DeviceViewportWrapper';
+import { RidingDarkMap } from '../maps/RidingDarkMap';
 import { formatAOA, calculateHaversineDistanceKm } from '../../utils/geohashUtils';
 import { usePerformanceProfile } from '../../utils/performanceOptimizer';
 import {
@@ -8,6 +9,7 @@ import {
   getActiveHabitSuggestion,
   generateMulticaixaReference,
   matchAnchorFromText,
+  isNearLuanda,
   ProgressiveResolution
 } from '../../utils/intentEngine';
 import {
@@ -43,7 +45,7 @@ import {
   ShieldCheck,
   ExternalLink
 } from 'lucide-react';
-import { URBAN_ANCHORS, REGISTERED_ENTITIES, anchorToLocation } from '../../data/urbanAnchorsData';
+import { anchorToLocation } from '../../data/urbanAnchorsData';
 import { UrbanAnchor, OperationalTripPlan } from '../../types/intentTypes';
 import { LuandaLocation } from '../../types/architecture';
 
@@ -70,9 +72,7 @@ export const PassengerApp: React.FC = () => {
 
   // Performance & Network optimization profile
   const {
-    isLowSpec,
     isSlowNetwork,
-    targetFps,
     enableBlurEffects,
     forceLowDataMode,
     toggleForceLowDataMode,
@@ -147,11 +147,9 @@ export const PassengerApp: React.FC = () => {
   const [ratingComment, setRatingComment] = useState<string>('');
   const [ratingSubmitted, setRatingSubmitted] = useState<boolean>(false);
 
-  // Current Habit routine suggestion based on time of day
-  const currentHabit = getActiveHabitSuggestion(new Date().getHours(), new Date().getDay());
-
-  // Canvas map reference
-  const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Current Habit routine suggestion based on time of day & passenger region
+  const currentHabit = getActiveHabitSuggestion(new Date().getHours(), new Date().getDay(), passengerGpsLocation);
+  const inLuandaZone = isNearLuanda(passengerGpsLocation.lat, passengerGpsLocation.lng);
 
   // Recompute intent resolution when input changes
   useEffect(() => {
@@ -168,19 +166,8 @@ export const PassengerApp: React.FC = () => {
     }
   }, [intentInput, passengerGpsLocation, pricingConfig]);
 
-  // Live Map Canvas Rendering for Passenger View (Optimized for low-spec devices & slow battery drain)
-  useEffect(() => {
-    const canvas = mapCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animationId: number;
-    let pulse = 0;
-    let lastFrameTime = performance.now();
-    const frameIntervalMs = 1000 / targetFps;
-
-    const activeRoutePoints: [number, number][] = activeTrip
+  const passengerMapData = useMemo(() => {
+    const routePoints: [number, number][] = activeTrip
       ? activeTrip.routeCoordinates
       : resolution.plan
       ? [
@@ -189,206 +176,53 @@ export const PassengerApp: React.FC = () => {
         ]
       : [];
 
-    const boundsLats = [passengerGpsLocation.lat, ...activeRoutePoints.map((p) => p[0])];
-    const boundsLngs = [passengerGpsLocation.lng, ...activeRoutePoints.map((p) => p[1])];
-    const rawMinLat = Math.min(...boundsLats);
-    const rawMaxLat = Math.max(...boundsLats);
-    const rawMinLng = Math.min(...boundsLngs);
-    const rawMaxLng = Math.max(...boundsLngs);
-    const padLat = Math.max(0.032, (rawMaxLat - rawMinLat) * 0.35);
-    const padLng = Math.max(0.032, (rawMaxLng - rawMinLng) * 0.35);
-
-    const minLat = rawMinLat - padLat;
-    const maxLat = rawMaxLat + padLat;
-    const minLng = rawMinLng - padLng;
-    const maxLng = rawMaxLng + padLng;
-
-    const showLuandaOverlay =
-      maxLat >= -9.12 && minLat <= -8.70 && maxLng >= 13.08 && minLng <= 13.45;
-
-    const project = (lat: number, lng: number) => {
-      const x = ((lng - minLng) / Math.max(0.0001, maxLng - minLng)) * canvas.width;
-      const y = ((maxLat - lat) / Math.max(0.0001, maxLat - minLat)) * canvas.height;
-      return { x, y };
-    };
-
-    const render = (now: number) => {
-      // Pause animation if page is in background to save battery
-      if (document.hidden) {
-        animationId = requestAnimationFrame(render);
-        return;
-      }
-
-      // Frame throttle for low-spec / battery preservation
-      const elapsed = now - lastFrameTime;
-      if (elapsed < frameIntervalMs) {
-        animationId = requestAnimationFrame(render);
-        return;
-      }
-      lastFrameTime = now - (elapsed % frameIntervalMs);
-
-      pulse = (pulse + 0.04) % (Math.PI * 2);
-      const w = canvas.width;
-      const h = canvas.height;
-
-      // Map background (dark GPS canvas)
-      ctx.fillStyle = '#0B1320';
-      ctx.fillRect(0, 0, w, h);
-
-      // Adaptive coordinate street grid
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-      ctx.lineWidth = 1;
-      for (let i = 1; i < 8; i++) {
-        ctx.beginPath();
-        ctx.moveTo((w / 8) * i, 0);
-        ctx.lineTo((w / 8) * i, h);
-        ctx.stroke();
-      }
-      for (let j = 1; j < 12; j++) {
-        ctx.beginPath();
-        ctx.moveTo(0, (h / 12) * j);
-        ctx.lineTo(w, (h / 12) * j);
-        ctx.stroke();
-      }
-
-      if (showLuandaOverlay) {
-        // 1. Luanda Bay / Coastline (only when viewport covers Luanda)
-        ctx.fillStyle = '#06172D';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(w * 0.48, 0);
-        ctx.quadraticCurveTo(w * 0.38, h * 0.28, w * 0.28, h * 0.52);
-        ctx.quadraticCurveTo(w * 0.18, h * 0.78, w * 0.08, h);
-        ctx.lineTo(0, h);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = '#005A2B';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
-        ctx.lineWidth = 2.5;
-
-        const pMarginal = project(-8.8095, 13.2384);
-        const pMutamba = project(-8.8142, 13.2335);
-        const pMaianga = project(-8.831, 13.232);
-        const pAirport = project(-8.8584, 13.2312);
-        const pNovaVida = project(-8.882, 13.228);
-        const pTalatona = project(-8.9182, 13.1802);
-        const pKilamba = project(-8.995, 13.256);
-        const pViana = project(-8.905, 13.372);
-
-        ctx.beginPath();
-        ctx.moveTo(pMarginal.x, pMarginal.y);
-        ctx.lineTo(pMutamba.x, pMutamba.y);
-        ctx.lineTo(pMaianga.x, pMaianga.y);
-        ctx.lineTo(pAirport.x, pAirport.y);
-        ctx.lineTo(pNovaVida.x, pNovaVida.y);
-        ctx.lineTo(pTalatona.x, pTalatona.y);
-        ctx.lineTo(pKilamba.x, pKilamba.y);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(pAirport.x, pAirport.y);
-        ctx.lineTo(pViana.x, pViana.y);
-        ctx.lineTo(pKilamba.x, pKilamba.y);
-        ctx.stroke();
-      }
-
-      // 3. Urban Anchors Landmarks (Subtle dots)
-      Object.values(URBAN_ANCHORS).forEach((anc) => {
-        const pt = project(anc.lat, anc.lng);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
-      // 4. Draw Route if Active Trip or Resolved Plan
-      const activeOrPlanRoute = activeTrip
-        ? activeTrip.routeCoordinates
-        : resolution.plan
-        ? [
-            [resolution.plan.pickupLocation.lat, resolution.plan.pickupLocation.lng],
-            [
-              (resolution.plan.pickupLocation.lat + resolution.plan.dropoffLocation.lat) / 2 + 0.004,
-              (resolution.plan.pickupLocation.lng + resolution.plan.dropoffLocation.lng) / 2 - 0.003
-            ],
-            [resolution.plan.dropoffLocation.lat, resolution.plan.dropoffLocation.lng]
-          ]
+    const originPoint =
+      routePoints.length >= 2
+        ? { lat: routePoints[0][0], lng: routePoints[0][1] }
+        : null;
+    const destinationPoint =
+      routePoints.length >= 2
+        ? { lat: routePoints[routePoints.length - 1][0], lng: routePoints[routePoints.length - 1][1] }
         : null;
 
-      if (activeOrPlanRoute && activeOrPlanRoute.length > 1) {
-        ctx.strokeStyle = '#FFC107';
-        ctx.lineWidth = 3.5;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        activeOrPlanRoute.forEach(([lat, lng], idx) => {
-          const pt = project(lat, lng);
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        });
-        ctx.stroke();
-        ctx.setLineDash([]);
+    const matchedDriver = activeTrip?.driver
+      ? {
+          lat: activeTrip.driver.lat,
+          lng: activeTrip.driver.lng,
+          online: true,
+          heading: activeTrip.driver.heading
+        }
+      : null;
 
-        // Pickup point
-        const startPt = project(activeOrPlanRoute[0][0], activeOrPlanRoute[0][1]);
-        ctx.fillStyle = '#10B981';
-        ctx.beginPath();
-        ctx.arc(startPt.x, startPt.y, 6, 0, Math.PI * 2);
-        ctx.fill();
+    const nearbyFleet = drivers
+      .filter((d) => {
+        if (d.status === 'offline') return false;
+        if (activeTrip?.driver && d.id === activeTrip.driver.id) return false;
+        return calculateHaversineDistanceKm(passengerGpsLocation.lat, passengerGpsLocation.lng, d.lat, d.lng) <= 80;
+      })
+      .map((d) => ({
+        id: d.id,
+        lat: d.lat,
+        lng: d.lng,
+        state: (d.status === 'in_trip' ? 'busy' : 'online') as 'online' | 'busy',
+        compact: true
+      }));
 
-        // Dropoff point (or Destino Vivo Pin)
-        const endCoord = activeOrPlanRoute[activeOrPlanRoute.length - 1];
-        const endPt = project(endCoord[0], endCoord[1]);
-        ctx.fillStyle = '#EF4444';
-        ctx.beginPath();
-        ctx.arc(endPt.x, endPt.y, 7, 0, Math.PI * 2);
-        ctx.fill();
+    const autoFitPoints: [number, number][] = [
+      [passengerGpsLocation.lat, passengerGpsLocation.lng],
+      ...routePoints,
+      ...(matchedDriver ? [[matchedDriver.lat, matchedDriver.lng] as [number, number]] : [])
+    ];
 
-        // Pulsing circle around Destino Vivo
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(endPt.x, endPt.y, 10 + Math.sin(pulse) * 4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // 5. Passenger Current Contextual GPS
-      const passPt = project(passengerGpsLocation.lat, passengerGpsLocation.lng);
-      ctx.fillStyle = 'rgba(0, 90, 43, 0.3)';
-      ctx.beginPath();
-      ctx.arc(passPt.x, passPt.y, 14 + Math.sin(pulse) * 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#005A2B';
-      ctx.beginPath();
-      ctx.arc(passPt.x, passPt.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // 6. Online Driver Vehicles
-      drivers
-        .filter((d) => d.status !== 'offline')
-        .forEach((driver) => {
-          const dPt = project(driver.lat, driver.lng);
-          ctx.fillStyle = driver.status === 'in_trip' ? '#EF4444' : '#FFC107';
-          ctx.beginPath();
-          ctx.arc(dPt.x, dPt.y, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#000000';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        });
-
-      animationId = requestAnimationFrame(render);
+    return {
+      routePoints,
+      originPoint,
+      destinationPoint,
+      matchedDriver,
+      nearbyFleet,
+      autoFitPoints
     };
-
-    animationId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animationId);
-  }, [drivers, activeTrip, resolution.plan, passengerGpsLocation, targetFps]);
+  }, [activeTrip, resolution.plan, passengerGpsLocation, drivers]);
 
   // Voice Simulation Mic Toggle
   const handleToggleMic = () => {
@@ -398,7 +232,7 @@ export const PassengerApp: React.FC = () => {
       // Simulate recognized voice command
       setTimeout(() => {
         if (searchPhase === 'DESTINATION') {
-          handleSelectDestinationText('Kikolo');
+          handleSelectDestinationText(inLuandaZone ? 'Kikolo' : 'Cidade Alta');
         } else {
           handleSelectOriginGps();
         }
@@ -411,7 +245,7 @@ export const PassengerApp: React.FC = () => {
 
   // Select destination by text/chip
   const handleSelectDestinationText = (destText: string) => {
-    const matched = matchAnchorFromText(destText);
+    const matched = matchAnchorFromText(destText, passengerGpsLocation.lat, passengerGpsLocation.lng);
     const destAnchor: UrbanAnchor = matched || {
       id: `anc_custom_${Date.now()}`,
       name: destText,
@@ -444,7 +278,7 @@ export const PassengerApp: React.FC = () => {
   // Select Custom Origin
   const handleSelectOriginText = (origText: string) => {
     if (!chosenDestination) return;
-    const matched = matchAnchorFromText(origText);
+    const matched = matchAnchorFromText(origText, passengerGpsLocation.lat, passengerGpsLocation.lng);
     const origLoc: LuandaLocation = matched
       ? anchorToLocation(matched)
       : {
@@ -464,10 +298,15 @@ export const PassengerApp: React.FC = () => {
   const finalizeTripPlan = (origin: LuandaLocation, destination: UrbanAnchor) => {
     const destLoc = anchorToLocation(destination);
     const distKm = Math.max(0.5, calculateHaversineDistanceKm(origin.lat, origin.lng, destLoc.lat, destLoc.lng));
-    const durationMin = Math.round(distKm * 2.8 + 4);
-    
-    // Base 500 AOA minimum floor + elastic distance growth (50 AOA / 50m = 1000 AOA / km)
-    const priceAOA = Math.max(500, Math.round(500 + Math.max(0, distKm - 0.5) * 1000));
+    const durationMin = Math.max(6, Math.round(distKm * 2.6 + 3));
+
+    const priceAOA = Math.max(
+      pricingConfig.minFareAOA,
+      Math.round(
+        (pricingConfig.baseFareAOA + distKm * pricingConfig.perKmFareAOA + durationMin * pricingConfig.perMinuteFareAOA) *
+          pricingConfig.dynamicMultiplier
+      )
+    );
 
     const plan: OperationalTripPlan = {
       actionTitle: `Corrida para ${destination.name}`,
@@ -479,7 +318,7 @@ export const PassengerApp: React.FC = () => {
       distanceKm: parseFloat(distKm.toFixed(2)),
       durationMins: durationMin,
       calculatedPriceAOA: priceAOA,
-      formulaBreakdown: `Base ${pricingConfig.minFareAOA} Kz + (${distKm.toFixed(1)} km * 1000 Kz/km)`
+      formulaBreakdown: `Base ${pricingConfig.baseFareAOA} Kz + (${distKm.toFixed(1)} km * ${pricingConfig.perKmFareAOA} Kz/km)`
     };
 
     setResolution({
@@ -732,9 +571,21 @@ export const PassengerApp: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. MAP CANVAS OCCUPYING FULL SCREEN (85%+) */}
+      {/* 3. REAL CARTO DARK MATTER MAP OCCUPYING FULL SCREEN (85%+) */}
       <div className="absolute inset-0 z-0">
-        <canvas ref={mapCanvasRef} width={360} height={680} className="w-full h-full block" />
+        <RidingDarkMap
+          center={[passengerGpsLocation.lat, passengerGpsLocation.lng]}
+          zoom={14}
+          fitPaddingBottom={250}
+          passengerPoint={{ lat: passengerGpsLocation.lat, lng: passengerGpsLocation.lng }}
+          driverPoint={passengerMapData.matchedDriver}
+          originPoint={passengerMapData.originPoint}
+          destinationPoint={passengerMapData.destinationPoint}
+          routePoints={passengerMapData.routePoints}
+          routeDashed={!activeTrip || activeTrip.status === 'requesting'}
+          fleetMarkers={passengerMapData.nearbyFleet}
+          autoFitPoints={passengerMapData.autoFitPoints}
+        />
       </div>
 
       {/* 4. PASSENGER INTERACTIVE OVERLAYS */}
@@ -855,17 +706,30 @@ export const PassengerApp: React.FC = () => {
                       Sugestões & Destinos Frequentes:
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                      {[
-                        'Kikolo',
-                        'Mercado do Quilamba',
-                        'Mutamba',
-                        'Hospital Maria Pia',
-                        'Vila de Cacuaco',
-                        'Mercado de Benfica',
-                        'Casa',
-                        'Colégio São Francisco',
-                        'Pumangol Talatona'
-                      ].map((chip, idx) => (
+                      {(inLuandaZone
+                        ? [
+                            'Kikolo',
+                            'Mercado do Quilamba',
+                            'Mutamba',
+                            'Hospital Maria Pia',
+                            'Vila de Cacuaco',
+                            'Mercado de Benfica',
+                            'Casa',
+                            'Colégio São Francisco',
+                            'Pumangol Talatona'
+                          ]
+                        : [
+                            'Cidade Alta',
+                            'Mercado da Alemanha',
+                            'Hospital Central do Huambo',
+                            'Aeroporto Albano Machado',
+                            'Bairro São Pedro',
+                            'Lossambo',
+                            'Bairro Cacilhas',
+                            'Benfica (Huambo)',
+                            'Casa'
+                          ]
+                      ).map((chip, idx) => (
                         <button
                           key={idx}
                           type="button"
@@ -952,7 +816,10 @@ export const PassengerApp: React.FC = () => {
 
                 {/* Quick Origin Anchors */}
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {['Mutamba', 'Talatona Metrópolis', 'Aeroporto', 'Casa (Nova Vida)'].map((anchor, idx) => (
+                  {(inLuandaZone
+                    ? ['Mutamba', 'Talatona Metrópolis', 'Aeroporto', 'Casa (Nova Vida)']
+                    : ['Cidade Alta', 'Bairro São Pedro', 'Aeroporto Albano Machado', 'Bairro Cacilhas']
+                  ).map((anchor, idx) => (
                     <button
                       key={idx}
                       type="button"

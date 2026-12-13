@@ -16,17 +16,16 @@ import {
 } from '../../services/masterOpsService';
 import { FirestoreRideDocument } from '../../services/realtimeRidesService';
 import { useSystem } from '../../context/SystemContext';
+import { RidingDarkMap } from '../maps/RidingDarkMap';
+import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../../utils/geohashUtils';
 import {
   Radio,
   AlertTriangle,
-  Car,
   Navigation,
   Share2,
   ShieldAlert,
-  Clock,
   Check,
-  Search,
-  MapPin
+  Search
 } from 'lucide-react';
 
 interface MasterLiveRadarTabProps {
@@ -36,39 +35,6 @@ interface MasterLiveRadarTabProps {
   onSelectRide: (ride: FirestoreRideDocument) => void;
   onGoToFleet: () => void;
   onGoToCash: () => void;
-}
-
-import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../../utils/geohashUtils';
-
-interface RadarBounds {
-  minLat: number;
-  maxLat: number;
-  minLng: number;
-  maxLng: number;
-}
-
-const HUAMBO_ANCHORS = [
-  { name: 'Huambo Centro', lat: HUAMBO_DEFAULT_LAT, lng: HUAMBO_DEFAULT_LNG },
-  { name: 'Aeroporto Albano Machado', lat: -12.8089, lng: 15.7606 },
-  { name: 'São Pedro', lat: -12.762, lng: 15.724 },
-  { name: 'Lossambo', lat: -12.801, lng: 15.712 }
-];
-
-const LUANDA_ANCHORS = [
-  { name: 'Marginal / Ilha', lat: -8.805, lng: 13.235 },
-  { name: 'Aeroporto 4 Fev', lat: -8.858, lng: 13.231 },
-  { name: 'Viana', lat: -8.905, lng: 13.33 },
-  { name: 'Talatona', lat: -8.918, lng: 13.185 },
-  { name: 'Kilamba', lat: -8.995, lng: 13.255 }
-];
-
-function projectToRadar(lat: number, lng: number, bounds: RadarBounds): { xPct: number; yPct: number } {
-  const x = ((lng - bounds.minLng) / Math.max(0.0001, bounds.maxLng - bounds.minLng)) * 100;
-  const y = (1 - (lat - bounds.minLat) / Math.max(0.0001, bounds.maxLat - bounds.minLat)) * 100;
-  return {
-    xPct: Math.max(8, Math.min(92, x)),
-    yPct: Math.max(10, Math.min(90, y))
-  };
 }
 
 export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
@@ -180,67 +146,86 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
     });
   }, [drivers, busyDriverIds, fleetFilter]);
 
-  const radarBounds = useMemo<RadarBounds>(() => {
-    const coords: { lat: number; lng: number }[] = [];
+  const radarMapData = useMemo(() => {
+    const autoFitPoints: [number, number][] = [];
     for (const r of [...searchingRides, ...activeRides]) {
       if (Number.isFinite(r.originLat) && Number.isFinite(r.originLng)) {
-        coords.push({ lat: r.originLat, lng: r.originLng });
+        autoFitPoints.push([r.originLat, r.originLng]);
       }
       if (Number.isFinite(r.destinationLat) && Number.isFinite(r.destinationLng)) {
-        coords.push({ lat: r.destinationLat, lng: r.destinationLng });
+        autoFitPoints.push([r.destinationLat, r.destinationLng]);
       }
     }
+
     const prioritizedDrivers = visibleDrivers.filter(
       (d) => d.status === 'online' || busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving'
     );
     const driverPool = prioritizedDrivers.length > 0 ? prioritizedDrivers : visibleDrivers;
     for (const d of driverPool) {
       if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) {
-        coords.push({ lat: d.lat, lng: d.lng });
+        autoFitPoints.push([d.lat, d.lng]);
       }
     }
 
-    if (coords.length === 0) {
-      return {
-        minLat: HUAMBO_DEFAULT_LAT - 0.045,
-        maxLat: HUAMBO_DEFAULT_LAT + 0.045,
-        minLng: HUAMBO_DEFAULT_LNG - 0.045,
-        maxLng: HUAMBO_DEFAULT_LNG + 0.045
-      };
-    }
+    const center: [number, number] =
+      autoFitPoints.length > 0
+        ? [
+            autoFitPoints.reduce((acc, p) => acc + p[0], 0) / autoFitPoints.length,
+            autoFitPoints.reduce((acc, p) => acc + p[1], 0) / autoFitPoints.length
+          ]
+        : [HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG];
 
-    const minLatRaw = Math.min(...coords.map((c) => c.lat));
-    const maxLatRaw = Math.max(...coords.map((c) => c.lat));
-    const minLngRaw = Math.min(...coords.map((c) => c.lng));
-    const maxLngRaw = Math.max(...coords.map((c) => c.lng));
-    const padLat = Math.max(0.03, (maxLatRaw - minLatRaw) * 0.25);
-    const padLng = Math.max(0.03, (maxLngRaw - minLngRaw) * 0.25);
+    const fleetMarkers = visibleDrivers
+      .filter((d) => Number.isFinite(d.lat) && Number.isFinite(d.lng))
+      .map((d) => {
+        const isBusy = busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving';
+        const isOnline = !isBusy && d.status === 'online' && d.accountStatus !== 'suspended';
+        const state: 'online' | 'busy' | 'offline' = isBusy ? 'busy' : isOnline ? 'online' : 'offline';
+        return {
+          id: d.uid,
+          lat: d.lat,
+          lng: d.lng,
+          label: `${d.name.split(' ')[0]}${d.vehiclePlate ? ` • ${d.vehiclePlate}` : ''}`,
+          state,
+          onClick: () => onSelectDriver(d)
+        };
+      });
+
+    const ridePolylines = [...searchingRides, ...activeRides]
+      .filter(
+        (r) =>
+          Number.isFinite(r.originLat) &&
+          Number.isFinite(r.originLng) &&
+          Number.isFinite(r.destinationLat) &&
+          Number.isFinite(r.destinationLng)
+      )
+      .map((r) => ({
+        id: r.id,
+        points: [
+          [r.originLat, r.originLng] as [number, number],
+          [r.destinationLat, r.destinationLng] as [number, number]
+        ],
+        searching: r.status === 'searching'
+      }));
+
+    const searchingPins = searchingRides
+      .filter((r) => Number.isFinite(r.originLat) && Number.isFinite(r.originLng))
+      .map((r) => ({
+        id: r.id,
+        lat: r.originLat,
+        lng: r.originLng,
+        title: `Pedido sem motorista: ${r.originName} -> ${r.destinationName}`,
+        onClick: () => onSelectRide(r)
+      }));
 
     return {
-      minLat: minLatRaw - padLat,
-      maxLat: maxLatRaw + padLat,
-      minLng: minLngRaw - padLng,
-      maxLng: maxLngRaw + padLng
+      center,
+      autoFitPoints,
+      fleetMarkers,
+      ridePolylines,
+      searchingPins
     };
-  }, [searchingRides, activeRides, visibleDrivers, busyDriverIds]);
-
-  const radarAnchors = useMemo(() => {
-    const centerLat = (radarBounds.minLat + radarBounds.maxLat) / 2;
-    const centerLng = (radarBounds.minLng + radarBounds.maxLng) / 2;
-    if (Math.abs(centerLat - HUAMBO_DEFAULT_LAT) < 0.6 && Math.abs(centerLng - HUAMBO_DEFAULT_LNG) < 0.6) {
-      return HUAMBO_ANCHORS;
-    }
-    if (centerLat > -9.2 && centerLat < -8.65 && centerLng > 13.0 && centerLng < 13.55) {
-      return LUANDA_ANCHORS;
-    }
-    return [
-      {
-        name: `${centerLat.toFixed(4)}, ${centerLng.toFixed(4)}`,
-        lat: centerLat,
-        lng: centerLng
-      }
-    ];
-  }, [radarBounds]);
+  }, [searchingRides, activeRides, visibleDrivers, busyDriverIds, onSelectDriver, onSelectRide]);
 
   const handleEmergencyShare = async (ride: FirestoreRideDocument, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -380,107 +365,22 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
             </div>
           </div>
 
-          <div className="relative h-[380px] bg-[#101412] overflow-hidden select-none">
-            {/* Subtle Coordinate Grid & Luanda Anchors */}
-            <div
-              className="absolute inset-0 opacity-20"
-              style={{
-                backgroundImage:
-                  'linear-gradient(to right, #26332c 1px, transparent 1px), linear-gradient(to bottom, #26332c 1px, transparent 1px)',
-                backgroundSize: '40px 40px'
-              }}
+          <div className="relative h-[380px] bg-[#070B11] overflow-hidden select-none">
+            <RidingDarkMap
+              center={radarMapData.center}
+              zoom={13}
+              showZoomControl={true}
+              fitPaddingBottom={50}
+              fleetMarkers={radarMapData.fleetMarkers}
+              ridePolylines={radarMapData.ridePolylines}
+              searchingPins={radarMapData.searchingPins}
+              autoFitPoints={radarMapData.autoFitPoints}
             />
-            {radarAnchors.map((anchor) => {
-              const pos = projectToRadar(anchor.lat, anchor.lng, radarBounds);
-              return (
-                <div
-                  key={anchor.name}
-                  style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center gap-1 text-[10px] font-mono text-neutral-500"
-                >
-                  <MapPin className="w-2.5 h-2.5 text-neutral-600" />
-                  <span>{anchor.name}</span>
-                </div>
-              );
-            })}
-
-            {/* Active / Searching Rides SVG Vectors */}
-            <svg className="absolute inset-0 w-full h-full pointer-events-none">
-              {[...searchingRides, ...activeRides].map((r) => {
-                const p1 = projectToRadar(r.originLat, r.originLng, radarBounds);
-                const p2 = projectToRadar(r.destinationLat, r.destinationLng, radarBounds);
-                return (
-                  <line
-                    key={r.id}
-                    x1={`${p1.xPct}%`}
-                    y1={`${p1.yPct}%`}
-                    x2={`${p2.xPct}%`}
-                    y2={`${p2.yPct}%`}
-                    stroke={r.status === 'searching' ? '#F59E0B' : '#10B981'}
-                    strokeWidth="2"
-                    strokeDasharray={r.status === 'searching' ? '4 4' : undefined}
-                    strokeOpacity="0.65"
-                  />
-                );
-              })}
-            </svg>
-
-            {/* Searching Ride Pins */}
-            {searchingRides.map((r) => {
-              const pos = projectToRadar(r.originLat, r.originLng, radarBounds);
-              return (
-                <button
-                  key={`ride_${r.id}`}
-                  onClick={() => onSelectRide(r)}
-                  style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 group z-10"
-                  title={`Pedido sem motorista: ${r.originName} -> ${r.destinationName}`}
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/20 border border-amber-400 animate-ping absolute" />
-                  <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-neutral-950 font-bold text-[10px] shadow-lg">
-                    !
-                  </span>
-                </button>
-              );
-            })}
-
-            {/* Real Fleet Driver Pins */}
-            {visibleDrivers.map((d) => {
-              const isBusy = busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving';
-              const isOnline = !isBusy && d.status === 'online' && d.accountStatus !== 'suspended';
-              const pos = projectToRadar(d.lat, d.lng, radarBounds);
-              const colorClass = isBusy
-                ? 'bg-amber-400 text-neutral-950 border-amber-200'
-                : isOnline
-                ? 'bg-emerald-500 text-white border-emerald-200'
-                : 'bg-neutral-700 text-neutral-200 border-neutral-500';
-
-              return (
-                <button
-                  key={d.uid}
-                  onClick={() => onSelectDriver(d)}
-                  style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-20 group flex flex-col items-center"
-                  title={`${d.name} (${d.vehiclePlate || 'Sem matrícula'})`}
-                >
-                  <div
-                    className={`w-7 h-7 rounded-full border flex items-center justify-center shadow-lg transition-transform group-hover:scale-110 ${colorClass}`}
-                  >
-                    <Car className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="mt-1 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-mono text-white whitespace-nowrap opacity-85 group-hover:opacity-100">
-                    {d.name.split(' ')[0]} {d.vehiclePlate ? `• ${d.vehiclePlate}` : ''}
-                  </span>
-                </button>
-              );
-            })}
 
             {visibleDrivers.length === 0 && searchingRides.length === 0 && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-neutral-500">
-                <Search className="w-5 h-5 mb-1.5 text-neutral-600" />
-                <p className="text-xs font-medium text-neutral-300">
-                  Sem viaturas ou pedidos neste filtro.
-                </p>
+              <div className="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-xl bg-neutral-950/90 border border-neutral-800 px-3 py-2 flex items-center gap-2 text-neutral-300 shadow-lg">
+                <Search className="w-3.5 h-3.5 text-neutral-500" />
+                <span className="text-xs font-medium">Sem viaturas ou pedidos neste filtro.</span>
               </div>
             )}
           </div>

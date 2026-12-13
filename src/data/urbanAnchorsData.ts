@@ -6,6 +6,11 @@ import {
   ManagedUserCredential,
   UrbanAnchor
 } from '../types/intentTypes';
+import {
+  encodeGeohash,
+  HUAMBO_DEFAULT_LAT,
+  HUAMBO_DEFAULT_LNG
+} from '../utils/geohashUtils';
 
 // Âncoras Urbanas Oficiais de Luanda (Marcos de Referência Reais)
 export const URBAN_ANCHORS: Record<string, UrbanAnchor> = {
@@ -215,6 +220,174 @@ export const URBAN_ANCHORS: Record<string, UrbanAnchor> = {
   }
 };
 
+// Âncoras Urbanas do Huambo (Padrão / Fallback Angola)
+export const HUAMBO_URBAN_ANCHORS: Record<string, UrbanAnchor> = {
+  cidade_alta_centro: {
+    id: 'anc_huambo_cidade_alta',
+    name: 'Cidade Alta (Centro do Huambo)',
+    type: 'PARAGEM_ROTUNDA',
+    municipio: 'Huambo',
+    bairro: 'Cidade Alta',
+    popularReference: 'Praça da República • Governo Provincial',
+    lat: HUAMBO_DEFAULT_LAT,
+    lng: HUAMBO_DEFAULT_LNG,
+    radiusMeters: 500,
+    isRegionOnly: true
+  },
+  aeroporto_albano_machado: {
+    id: 'anc_huambo_aeroporto',
+    name: 'Aeroporto Albano Machado',
+    type: 'PARAGEM_ROTUNDA',
+    municipio: 'Huambo',
+    bairro: 'Aeroporto',
+    popularReference: 'Terminal Principal do Huambo',
+    lat: -12.8089,
+    lng: 15.7606,
+    radiusMeters: 300,
+    isRegionOnly: false
+  },
+  hospital_central_huambo: {
+    id: 'anc_huambo_hospital_central',
+    name: 'Hospital Central do Huambo',
+    type: 'HOSPITAL',
+    municipio: 'Huambo',
+    bairro: 'Cidade Baixa',
+    popularReference: 'Entrada Principal de Urgências',
+    lat: -12.7718,
+    lng: 15.7352,
+    radiusMeters: 200,
+    isRegionOnly: false
+  },
+  mercado_alemanha: {
+    id: 'anc_huambo_mercado_alemanha',
+    name: 'Mercado da Alemanha / Chiva',
+    type: 'MERCADO',
+    municipio: 'Huambo',
+    bairro: 'São João / Chiva',
+    popularReference: 'Zona Comercial Central do Huambo',
+    lat: -12.7824,
+    lng: 15.7438,
+    radiusMeters: 450,
+    isRegionOnly: true
+  },
+  sao_pedro_huambo: {
+    id: 'anc_huambo_sao_pedro',
+    name: 'Bairro São Pedro (Huambo)',
+    type: 'CONDOMINIO',
+    municipio: 'Huambo',
+    bairro: 'São Pedro',
+    popularReference: 'Rotunda de São Pedro',
+    lat: -12.762,
+    lng: 15.724,
+    radiusMeters: 400,
+    isRegionOnly: true
+  },
+  lossambo_huambo: {
+    id: 'anc_huambo_lossambo',
+    name: 'Lossambo (Huambo)',
+    type: 'PARAGEM_ROTUNDA',
+    municipio: 'Huambo',
+    bairro: 'Lossambo',
+    popularReference: 'Estrada do Lossambo / Bailundo',
+    lat: -12.801,
+    lng: 15.712,
+    radiusMeters: 500,
+    isRegionOnly: true
+  },
+  benfica_huambo: {
+    id: 'anc_huambo_benfica',
+    name: 'Benfica / Kalundo (Huambo)',
+    type: 'MERCADO',
+    municipio: 'Huambo',
+    bairro: 'Benfica',
+    popularReference: 'Mercado e Paragem do Benfica',
+    lat: -12.793,
+    lng: 15.748,
+    radiusMeters: 400,
+    isRegionOnly: true
+  },
+  cacilhas_huambo: {
+    id: 'anc_huambo_cacilhas',
+    name: 'Bairro Cacilhas (Huambo)',
+    type: 'CONDOMINIO',
+    municipio: 'Huambo',
+    bairro: 'Cacilhas',
+    popularReference: 'Zona Residencial de Cacilhas',
+    lat: -12.7685,
+    lng: 15.751,
+    radiusMeters: 350,
+    isRegionOnly: true
+  },
+  escola_huambo: {
+    id: 'anc_huambo_escola',
+    name: 'Liceu Comandante Bula (Huambo)',
+    type: 'ESCOLA',
+    municipio: 'Huambo',
+    bairro: 'Cidade Alta',
+    popularReference: 'Portão Principal',
+    lat: -12.774,
+    lng: 15.736,
+    radiusMeters: 150,
+    isRegionOnly: false
+  },
+  trabalho_huambo: {
+    id: 'anc_huambo_trabalho',
+    name: 'Trabalho (Cidade Alta)',
+    type: 'BANCO',
+    municipio: 'Huambo',
+    bairro: 'Cidade Alta',
+    popularReference: 'Centro Administrativo do Huambo',
+    lat: -12.7755,
+    lng: 15.7385,
+    radiusMeters: 150,
+    isRegionOnly: false
+  }
+};
+
+export const HUAMBO_HABIT_ROUTINES: HabitRoutine[] = [
+  {
+    id: 'hab_huambo_morning_work',
+    dayOfWeek: [1, 2, 3, 4, 5],
+    timeWindowStart: '06:30',
+    timeWindowEnd: '09:30',
+    greeting: 'Bom dia.',
+    promptText: 'Ir para o trabalho na Cidade Alta?',
+    targetAnchor: HUAMBO_URBAN_ANCHORS.trabalho_huambo,
+    actionType: 'DESLOCACAO_PROPRIA'
+  },
+  {
+    id: 'hab_huambo_afternoon_school',
+    dayOfWeek: [1, 2, 3, 4, 5],
+    timeWindowStart: '16:30',
+    timeWindowEnd: '18:15',
+    greeting: 'Boa tarde.',
+    promptText: 'Buscar Maria no Liceu (Cidade Alta)?',
+    targetAnchor: HUAMBO_URBAN_ANCHORS.escola_huambo,
+    entityName: 'Maria',
+    actionType: 'BUSCAR_TERCEIRO'
+  },
+  {
+    id: 'hab_huambo_saturday_market',
+    dayOfWeek: [6],
+    timeWindowStart: '08:00',
+    timeWindowEnd: '13:00',
+    greeting: 'Bom sábado.',
+    promptText: 'Fazer compras no Mercado da Alemanha?',
+    targetAnchor: HUAMBO_URBAN_ANCHORS.mercado_alemanha,
+    actionType: 'DESLOCACAO_PROPRIA'
+  },
+  {
+    id: 'hab_huambo_evening_home',
+    dayOfWeek: [1, 2, 3, 4, 5],
+    timeWindowStart: '18:15',
+    timeWindowEnd: '22:00',
+    greeting: 'Boa noite.',
+    promptText: 'Regressar a casa em Cacilhas?',
+    targetAnchor: HUAMBO_URBAN_ANCHORS.cacilhas_huambo,
+    actionType: 'DESLOCACAO_PROPRIA'
+  }
+];
+
 // Rotinas Habitualizadas (Memória de Hábitos por Dia e Horário)
 export const HABIT_ROUTINES: HabitRoutine[] = [
   {
@@ -309,7 +482,7 @@ export function anchorToLocation(anchor: UrbanAnchor): LuandaLocation {
     neighborhood: anchor.bairro,
     lat: anchor.lat,
     lng: anchor.lng,
-    geohash: 'kr78xx',
+    geohash: encodeGeohash(anchor.lat, anchor.lng, 6),
     description: anchor.popularReference
   };
 }
