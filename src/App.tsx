@@ -434,18 +434,20 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Modais de Autenticação e Registo Rápido de Motorista */}
-      <Suspense fallback={null}>
-        <SecretDialpadModal />
-        <DriverQuickSignupModal />
-        <ShamirBreakglassModal />
-      </Suspense>
+      <GlobalErrorBoundary compact>
+        <Suspense fallback={null}>
+          <SecretDialpadModal />
+          <DriverQuickSignupModal />
+          <ShamirBreakglassModal />
+        </Suspense>
+      </GlobalErrorBoundary>
     </div>
   );
 };
 
 export default function App() {
   return (
-    <GlobalErrorBoundary fallbackTitle="Ocorreu um Erro no Sistema RIDING.ao">
+    <GlobalErrorBoundary fallbackTitle="Não foi possível carregar o RIDING.ao">
       <SystemProvider>
         <AppContent />
       </SystemProvider>
