@@ -42,7 +42,14 @@ import {
   INITIAL_MANAGED_CREDENTIALS
 } from '../data/contextMemoryData';
 import { PRESET_IDENTITIES } from '../data/unifiedShellData';
-import { calculateDriverScore, calculateHaversineDistanceKm } from '../utils/geohashUtils';
+import {
+  calculateDriverScore,
+  calculateHaversineDistanceKm,
+  encodeGeohash,
+  HUAMBO_DEFAULT_GEOHASH,
+  HUAMBO_DEFAULT_LAT,
+  HUAMBO_DEFAULT_LNG
+} from '../utils/geohashUtils';
 import {
   computeDeadReckoningPosition,
   DEAD_RECKONING_LIMITS,
@@ -65,6 +72,7 @@ import {
   signInUnifiedWithEmailPassword,
   signOutUnifiedSession,
   subscribeToIsolatedDriverData,
+  updateIsolatedDriverLocation,
   updateIsolatedDriverStatus
 } from '../services/authService';
 import { publishLiveTripShare } from '../services/onboardingMediaService';
@@ -375,8 +383,17 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Managed User Credentials (Superadmin control for block/incident response/PINs)
   const [managedCredentials, setManagedCredentials] = useState<ManagedUserCredential[]>(INITIAL_MANAGED_CREDENTIALS);
 
-  // Passenger Context GPS (Current physical location - not forced as origin/destination)
-  const [passengerGpsLocation, setPassengerGpsLocation] = useState<LuandaLocation>(FREQUENT_LOCATIONS.trabalho_talatona);
+  // Passenger Context GPS (Real navigator.geolocation or Huambo fallback)
+  const huamboDefaultLocation: LuandaLocation = {
+    id: 'loc_gps_huambo_fallback',
+    name: 'Huambo, Angola',
+    neighborhood: 'Huambo',
+    lat: HUAMBO_DEFAULT_LAT,
+    lng: HUAMBO_DEFAULT_LNG,
+    geohash: HUAMBO_DEFAULT_GEOHASH,
+    description: 'Coordenadas padrão (Huambo)'
+  };
+  const [passengerGpsLocation, setPassengerGpsLocation] = useState<LuandaLocation>(huamboDefaultLocation);
 
   // V2 Shell & Identity state
   const [currentIdentity, setCurrentIdentity] = useState<UserIdentityProfile>(PRESET_IDENTITIES[1]); // Domingos Neto (Passenger)
@@ -390,8 +407,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
 
   const [drivers, setDrivers] = useState<DriverState[]>(INITIAL_DRIVERS);
-  const [selectedOrigin, setSelectedOrigin] = useState<LuandaLocation>(LUANDA_LOCATIONS[0]); // Aeroporto
-  const [selectedDestination, setSelectedDestination] = useState<LuandaLocation>(LUANDA_LOCATIONS[1]); // Marginal
+  const [selectedOrigin, setSelectedOrigin] = useState<LuandaLocation>(huamboDefaultLocation);
+  const [selectedDestination, setSelectedDestination] = useState<LuandaLocation>(LUANDA_LOCATIONS[1]);
   const [selectedCategory, setSelectedCategory] = useState<TripCategory>(TRIP_CATEGORIES[0]);
   const [activeTrip, setActiveTrip] = useState<ActiveTrip | null>(null);
   const [passengerWalletAOA, setPassengerWalletAOA] = useState<number>(35000);
@@ -952,7 +969,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           lng: fsRide.driverLng ?? prev?.driver?.lng ?? fsRide.originLng,
           heading: prev?.driver?.heading || 0,
           speedKmH: mappedStatus === 'in_progress' ? 38 : 22,
-          geohash: prev?.driver?.geohash || 'kr7b1v',
+          geohash: prev?.driver?.geohash || encodeGeohash(fsRide.driverLat ?? fsRide.originLat, fsRide.driverLng ?? fsRide.originLng, 6),
           walletBalanceAOA: prev?.driver?.walletBalanceAOA || 0,
           lastGpsUpdate: Date.now()
         }
@@ -962,10 +979,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       prev?.origin || {
         id: `orig_${fsRide.id}`,
         name: fsRide.originName,
-        neighborhood: 'Luanda',
+        neighborhood: 'Angola',
         lat: fsRide.originLat,
         lng: fsRide.originLng,
-        geohash: 'kr7b1v',
+        geohash: encodeGeohash(fsRide.originLat, fsRide.originLng, 6) || HUAMBO_DEFAULT_GEOHASH,
         description: fsRide.originName
       };
 
@@ -973,10 +990,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...(prev?.destination || {
         id: `dest_${fsRide.id}`,
         name: fsRide.destinationName,
-        neighborhood: 'Luanda',
+        neighborhood: 'Angola',
         lat: fsRide.destinationLat,
         lng: fsRide.destinationLng,
-        geohash: 'kr7b1r',
+        geohash: encodeGeohash(fsRide.destinationLat, fsRide.destinationLng, 6) || HUAMBO_DEFAULT_GEOHASH,
         description: fsRide.destinationName
       }),
       name: fsRide.destinationName,
@@ -1108,6 +1125,135 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unsubSearching();
     };
   }, [shellMode, isCockpitDriverOnline, cockpitDriverUid]);
+
+  // REAL DEVICE GEOLOCATION: Passenger (/)
+  useEffect(() => {
+    if (shellMode !== 'public_passenger') return;
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setPassengerGpsLocation(huamboDefaultLocation);
+      return;
+    }
+
+    let active = true;
+    const applyPassengerCoords = (pos: GeolocationPosition) => {
+      if (!active) return;
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const realLoc: LuandaLocation = {
+        id: 'loc_gps_realtime',
+        name: 'Minha localização atual (GPS)',
+        neighborhood: 'GPS em tempo real',
+        lat,
+        lng,
+        geohash: encodeGeohash(lat, lng, 6),
+        description: `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+      };
+      setPassengerGpsLocation(realLoc);
+      setSelectedOrigin((prev) =>
+        prev.id === 'loc_gps_huambo_fallback' || prev.id === 'loc_gps_realtime' ? realLoc : prev
+      );
+    };
+
+    const handleGpsFallback = () => {
+      if (!active) return;
+      setPassengerGpsLocation((prev) =>
+        prev.id === 'loc_gps_realtime' ? prev : huamboDefaultLocation
+      );
+    };
+
+    const geoOptions: PositionOptions = {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 5000
+    };
+
+    navigator.geolocation.getCurrentPosition(applyPassengerCoords, handleGpsFallback, geoOptions);
+    const watchId = navigator.geolocation.watchPosition(applyPassengerCoords, handleGpsFallback, geoOptions);
+
+    return () => {
+      active = false;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [shellMode]);
+
+  // REAL DEVICE GEOLOCATION: Online Driver (/driver) -> syncs to React state + Firestore
+  const lastDriverFirestoreSyncRef = useRef<number>(0);
+  useEffect(() => {
+    if (shellMode !== 'driver_view' || !isCockpitDriverOnline) return;
+
+    let active = true;
+    const syncDriverCoords = (lat: number, lng: number, speedMs: number | null, heading: number | null, forceWrite = false) => {
+      if (!active || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const geohash = encodeGeohash(lat, lng, 6);
+      const speedKmH = typeof speedMs === 'number' && Number.isFinite(speedMs) && speedMs >= 0 ? Math.round(speedMs * 3.6) : 0;
+      const resolvedHeading = typeof heading === 'number' && Number.isFinite(heading) ? Math.round(heading) : 0;
+
+      if (resolvedAuthRoleRef.current === 'DRIVER' && authenticatedDriverProfile?.uid) {
+        const uid = authenticatedDriverProfile.uid;
+        setAuthenticatedDriverProfile((prev) =>
+          prev ? { ...prev, lat, lng, geohash } : prev
+        );
+        const now = Date.now();
+        if (forceWrite || now - lastDriverFirestoreSyncRef.current >= 3000) {
+          lastDriverFirestoreSyncRef.current = now;
+          void updateIsolatedDriverLocation(uid, {
+            lat,
+            lng,
+            geohash,
+            speed: speedKmH,
+            heading: resolvedHeading
+          });
+        }
+      } else {
+        setDrivers((prev) =>
+          prev.map((d, idx) =>
+            idx === 0 || d.id === cockpitDriverUid
+              ? { ...d, lat, lng, geohash, speedKmH, heading: resolvedHeading, lastGpsUpdate: Date.now() }
+              : d
+          )
+        );
+      }
+    };
+
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      syncDriverCoords(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG, 0, 0, true);
+      return;
+    }
+
+    const geoOptions: PositionOptions = {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 3000
+    };
+
+    let receivedRealFix = false;
+    const onFix = (pos: GeolocationPosition) => {
+      const firstFix = !receivedRealFix;
+      receivedRealFix = true;
+      syncDriverCoords(
+        pos.coords.latitude,
+        pos.coords.longitude,
+        pos.coords.speed,
+        pos.coords.heading,
+        firstFix
+      );
+    };
+
+    const onError = () => {
+      if (!receivedRealFix) {
+        syncDriverCoords(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG, 0, 0, true);
+      }
+    };
+
+    navigator.geolocation.getCurrentPosition(onFix, onError, geoOptions);
+    const watchId = navigator.geolocation.watchPosition(onFix, onError, geoOptions);
+
+    return () => {
+      active = false;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [shellMode, isCockpitDriverOnline, cockpitDriverUid, authenticatedDriverProfile?.uid]);
 
   // SPA Route Synchronization & History (Back/Forward browser buttons with RBAC Route Guards)
   useEffect(() => {
@@ -1580,12 +1726,26 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       driverName: candidates[0]?.driver?.name || 'Manuel Sebastião'
     };
 
+    const usesLiveGpsPickup =
+      plan.pickupLocation.id === 'loc_gps_huambo_fallback' ||
+      plan.pickupLocation.id === 'loc_gps_realtime';
+    const effectivePickupLat = usesLiveGpsPickup ? passengerGpsLocation.lat : plan.pickupLocation.lat;
+    const effectivePickupLng = usesLiveGpsPickup ? passengerGpsLocation.lng : plan.pickupLocation.lng;
+    const effectiveOrigin: LuandaLocation = usesLiveGpsPickup
+      ? {
+          ...plan.pickupLocation,
+          lat: effectivePickupLat,
+          lng: effectivePickupLng,
+          geohash: encodeGeohash(effectivePickupLat, effectivePickupLng, 6) || HUAMBO_DEFAULT_GEOHASH
+        }
+      : plan.pickupLocation;
+
     const newTrip: ActiveTrip = {
       id: tripId,
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
-      origin: plan.pickupLocation,
+      origin: effectiveOrigin,
       destination: plan.dropoffLocation,
       category: selectedCategory,
       distanceKm: plan.distanceKm,
@@ -1604,10 +1764,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       matchingDurationMs: matchDuration,
       requestedAt: Date.now(),
       routeCoordinates: [
-        [plan.pickupLocation.lat, plan.pickupLocation.lng],
+        [effectivePickupLat, effectivePickupLng],
         [
-          (plan.pickupLocation.lat + plan.dropoffLocation.lat) / 2 + 0.005,
-          (plan.pickupLocation.lng + plan.dropoffLocation.lng) / 2 - 0.004
+          (effectivePickupLat + plan.dropoffLocation.lat) / 2 + 0.005,
+          (effectivePickupLng + plan.dropoffLocation.lng) / 2 - 0.004
         ],
         [plan.dropoffLocation.lat, plan.dropoffLocation.lng]
       ]
@@ -1622,10 +1782,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
-      originName: plan.pickupLocation.name,
+      originName: effectiveOrigin.name,
       destinationName: plan.dropoffLocation.name,
-      originLat: plan.pickupLocation.lat,
-      originLng: plan.pickupLocation.lng,
+      originLat: effectivePickupLat,
+      originLng: effectivePickupLng,
       destinationLat: plan.dropoffLocation.lat,
       destinationLng: plan.dropoffLocation.lng,
       estimatedPriceAOA: officialPriceAOA,
@@ -1734,7 +1894,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             lng: authenticatedDriverProfile.lng,
             heading: 0,
             speedKmH: 20,
-            geohash: authenticatedDriverProfile.geohash || 'kr7b1v',
+            geohash: authenticatedDriverProfile.geohash || encodeGeohash(authenticatedDriverProfile.lat, authenticatedDriverProfile.lng, 6) || HUAMBO_DEFAULT_GEOHASH,
             walletBalanceAOA: authenticatedDriverProfile.walletBalanceAOA,
             lastGpsUpdate: Date.now()
           }
@@ -2488,7 +2648,29 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       const nextStatus: 'online' | 'offline' = authenticatedDriverProfile.status === 'online' ? 'offline' : 'online';
       setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, status: nextStatus } : prev));
-      void updateIsolatedDriverStatus(driverId, nextStatus);
+      if (nextStatus === 'online' && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            const geohash = encodeGeohash(lat, lng, 6);
+            setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, lat, lng, geohash } : prev));
+            void updateIsolatedDriverStatus(driverId, nextStatus, { lat, lng, geohash });
+          },
+          () => {
+            const lat = Number.isFinite(authenticatedDriverProfile.lat) ? authenticatedDriverProfile.lat : HUAMBO_DEFAULT_LAT;
+            const lng = Number.isFinite(authenticatedDriverProfile.lng) ? authenticatedDriverProfile.lng : HUAMBO_DEFAULT_LNG;
+            void updateIsolatedDriverStatus(driverId, nextStatus, {
+              lat,
+              lng,
+              geohash: encodeGeohash(lat, lng, 6)
+            });
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
+        );
+      } else {
+        void updateIsolatedDriverStatus(driverId, nextStatus);
+      }
       return;
     }
 

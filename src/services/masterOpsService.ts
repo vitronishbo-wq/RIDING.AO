@@ -21,6 +21,11 @@ import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { AuthenticatedDriverProfile, DriverDocUrls, isSuperAdminEmailAddress } from './authService';
 import { FirestoreRideDocument, FirestoreRideStatus } from './realtimeRidesService';
 import { publishLiveTripShare } from './onboardingMediaService';
+import {
+  HUAMBO_DEFAULT_GEOHASH,
+  HUAMBO_DEFAULT_LAT,
+  HUAMBO_DEFAULT_LNG
+} from '../utils/geohashUtils';
 
 export interface OpsDriverRecord extends AuthenticatedDriverProfile {
   commissionDebtAOA: number;
@@ -196,9 +201,9 @@ export function subscribeToOpsDrivers(
             phoneConfirmed: Boolean(d.phoneConfirmed),
             docUrls: d.docUrls as DriverDocUrls | undefined,
             welcomeAudioUrl: typeof d.welcomeAudioUrl === 'string' ? d.welcomeAudioUrl : undefined,
-            lat: typeof d.lat === 'number' ? d.lat : -8.8235,
-            lng: typeof d.lng === 'number' ? d.lng : 13.236,
-            geohash: String(d.geohash || 'kr7b1v'),
+            lat: typeof d.lat === 'number' ? d.lat : HUAMBO_DEFAULT_LAT,
+            lng: typeof d.lng === 'number' ? d.lng : HUAMBO_DEFAULT_LNG,
+            geohash: String(d.geohash || HUAMBO_DEFAULT_GEOHASH),
             createdAt: typeof d.createdAt === 'string' ? d.createdAt : undefined,
             updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : undefined
           };
@@ -234,12 +239,12 @@ export function subscribeToOpsRides(
             passengerId: String(data.passengerId || ''),
             passengerName: String(data.passengerName || 'Passageiro'),
             passengerPhone: typeof data.passengerPhone === 'string' ? data.passengerPhone : '',
-            originName: String(data.originName || 'Luanda'),
+            originName: String(data.originName || 'Huambo'),
             destinationName: String(data.destinationName || 'Destino'),
-            originLat: typeof data.originLat === 'number' ? data.originLat : -8.8383,
-            originLng: typeof data.originLng === 'number' ? data.originLng : 13.2344,
-            destinationLat: typeof data.destinationLat === 'number' ? data.destinationLat : -8.8142,
-            destinationLng: typeof data.destinationLng === 'number' ? data.destinationLng : 13.2335,
+            originLat: typeof data.originLat === 'number' ? data.originLat : HUAMBO_DEFAULT_LAT,
+            originLng: typeof data.originLng === 'number' ? data.originLng : HUAMBO_DEFAULT_LNG,
+            destinationLat: typeof data.destinationLat === 'number' ? data.destinationLat : HUAMBO_DEFAULT_LAT,
+            destinationLng: typeof data.destinationLng === 'number' ? data.destinationLng : HUAMBO_DEFAULT_LNG,
             estimatedPriceAOA:
               typeof data.estimatedPriceAOA === 'number'
                 ? data.estimatedPriceAOA

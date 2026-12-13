@@ -180,14 +180,35 @@ export const PassengerApp: React.FC = () => {
     let lastFrameTime = performance.now();
     const frameIntervalMs = 1000 / targetFps;
 
-    const minLat = -9.05;
-    const maxLat = -8.75;
-    const minLng = 13.15;
-    const maxLng = 13.40;
+    const activeRoutePoints: [number, number][] = activeTrip
+      ? activeTrip.routeCoordinates
+      : resolution.plan
+      ? [
+          [resolution.plan.pickupLocation.lat, resolution.plan.pickupLocation.lng],
+          [resolution.plan.dropoffLocation.lat, resolution.plan.dropoffLocation.lng]
+        ]
+      : [];
+
+    const boundsLats = [passengerGpsLocation.lat, ...activeRoutePoints.map((p) => p[0])];
+    const boundsLngs = [passengerGpsLocation.lng, ...activeRoutePoints.map((p) => p[1])];
+    const rawMinLat = Math.min(...boundsLats);
+    const rawMaxLat = Math.max(...boundsLats);
+    const rawMinLng = Math.min(...boundsLngs);
+    const rawMaxLng = Math.max(...boundsLngs);
+    const padLat = Math.max(0.032, (rawMaxLat - rawMinLat) * 0.35);
+    const padLng = Math.max(0.032, (rawMaxLng - rawMinLng) * 0.35);
+
+    const minLat = rawMinLat - padLat;
+    const maxLat = rawMaxLat + padLat;
+    const minLng = rawMinLng - padLng;
+    const maxLng = rawMaxLng + padLng;
+
+    const showLuandaOverlay =
+      maxLat >= -9.12 && minLat <= -8.70 && maxLng >= 13.08 && minLng <= 13.45;
 
     const project = (lat: number, lng: number) => {
-      const x = ((lng - minLng) / (maxLng - minLng)) * canvas.width;
-      const y = ((maxLat - lat) / (maxLat - minLat)) * canvas.height;
+      const x = ((lng - minLng) / Math.max(0.0001, maxLng - minLng)) * canvas.width;
+      const y = ((maxLat - lat) / Math.max(0.0001, maxLat - minLat)) * canvas.height;
       return { x, y };
     };
 
@@ -210,56 +231,70 @@ export const PassengerApp: React.FC = () => {
       const w = canvas.width;
       const h = canvas.height;
 
-      // Map background (Luanda Google Maps dark style)
+      // Map background (dark GPS canvas)
       ctx.fillStyle = '#0B1320';
       ctx.fillRect(0, 0, w, h);
 
-      // 1. Luanda Bay / Coastline (Baía de Luanda & Ilha)
-      ctx.fillStyle = '#06172D';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(w * 0.48, 0);
-      ctx.quadraticCurveTo(w * 0.38, h * 0.28, w * 0.28, h * 0.52);
-      ctx.quadraticCurveTo(w * 0.18, h * 0.78, w * 0.08, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fill();
+      // Adaptive coordinate street grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo((w / 8) * i, 0);
+        ctx.lineTo((w / 8) * i, h);
+        ctx.stroke();
+      }
+      for (let j = 1; j < 12; j++) {
+        ctx.beginPath();
+        ctx.moveTo(0, (h / 12) * j);
+        ctx.lineTo(w, (h / 12) * j);
+        ctx.stroke();
+      }
 
-      // Coastline subtle neon emerald stroke
-      ctx.strokeStyle = '#005A2B';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      if (showLuandaOverlay) {
+        // 1. Luanda Bay / Coastline (only when viewport covers Luanda)
+        ctx.fillStyle = '#06172D';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(w * 0.48, 0);
+        ctx.quadraticCurveTo(w * 0.38, h * 0.28, w * 0.28, h * 0.52);
+        ctx.quadraticCurveTo(w * 0.18, h * 0.78, w * 0.08, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
 
-      // 2. Road Network Lines
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
-      ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#005A2B';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
-      const pMarginal = project(-8.8095, 13.2384);
-      const pMutamba = project(-8.8142, 13.2335);
-      const pMaianga = project(-8.831, 13.232);
-      const pAirport = project(-8.8584, 13.2312);
-      const pNovaVida = project(-8.882, 13.228);
-      const pTalatona = project(-8.9182, 13.1802);
-      const pKilamba = project(-8.995, 13.256);
-      const pViana = project(-8.905, 13.372);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+        ctx.lineWidth = 2.5;
 
-      // Main Arteries
-      ctx.beginPath();
-      ctx.moveTo(pMarginal.x, pMarginal.y);
-      ctx.lineTo(pMutamba.x, pMutamba.y);
-      ctx.lineTo(pMaianga.x, pMaianga.y);
-      ctx.lineTo(pAirport.x, pAirport.y);
-      ctx.lineTo(pNovaVida.x, pNovaVida.y);
-      ctx.lineTo(pTalatona.x, pTalatona.y);
-      ctx.lineTo(pKilamba.x, pKilamba.y);
-      ctx.stroke();
+        const pMarginal = project(-8.8095, 13.2384);
+        const pMutamba = project(-8.8142, 13.2335);
+        const pMaianga = project(-8.831, 13.232);
+        const pAirport = project(-8.8584, 13.2312);
+        const pNovaVida = project(-8.882, 13.228);
+        const pTalatona = project(-8.9182, 13.1802);
+        const pKilamba = project(-8.995, 13.256);
+        const pViana = project(-8.905, 13.372);
 
-      // Viana Express Way
-      ctx.beginPath();
-      ctx.moveTo(pAirport.x, pAirport.y);
-      ctx.lineTo(pViana.x, pViana.y);
-      ctx.lineTo(pKilamba.x, pKilamba.y);
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(pMarginal.x, pMarginal.y);
+        ctx.lineTo(pMutamba.x, pMutamba.y);
+        ctx.lineTo(pMaianga.x, pMaianga.y);
+        ctx.lineTo(pAirport.x, pAirport.y);
+        ctx.lineTo(pNovaVida.x, pNovaVida.y);
+        ctx.lineTo(pTalatona.x, pTalatona.y);
+        ctx.lineTo(pKilamba.x, pKilamba.y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pAirport.x, pAirport.y);
+        ctx.lineTo(pViana.x, pViana.y);
+        ctx.lineTo(pKilamba.x, pKilamba.y);
+        ctx.stroke();
+      }
 
       // 3. Urban Anchors Landmarks (Subtle dots)
       Object.values(URBAN_ANCHORS).forEach((anc) => {
@@ -381,11 +416,11 @@ export const PassengerApp: React.FC = () => {
       id: `anc_custom_${Date.now()}`,
       name: destText,
       type: 'PARAGEM_ROTUNDA',
-      municipio: 'Luanda',
+      municipio: passengerGpsLocation.neighborhood || 'Huambo',
       bairro: destText,
       popularReference: `Destino: ${destText}`,
-      lat: -8.825 + (Math.random() - 0.5) * 0.05,
-      lng: 13.245 + (Math.random() - 0.5) * 0.05,
+      lat: passengerGpsLocation.lat + 0.012,
+      lng: passengerGpsLocation.lng + 0.012,
       radiusMeters: 300,
       isRegionOnly: false
     };
@@ -416,9 +451,9 @@ export const PassengerApp: React.FC = () => {
           id: `loc_orig_${Date.now()}`,
           name: origText,
           neighborhood: origText,
-          lat: -8.835 + (Math.random() - 0.5) * 0.05,
-          lng: 13.235 + (Math.random() - 0.5) * 0.05,
-          geohash: '6krn01',
+          lat: passengerGpsLocation.lat,
+          lng: passengerGpsLocation.lng,
+          geohash: passengerGpsLocation.geohash,
           description: `Partida definida: ${origText}`
         };
     setChosenOrigin(origLoc);

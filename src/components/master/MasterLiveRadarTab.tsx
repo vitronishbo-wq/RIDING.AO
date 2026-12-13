@@ -38,17 +38,33 @@ interface MasterLiveRadarTabProps {
   onGoToCash: () => void;
 }
 
-// Luanda metropolitan bounds for clean spatial radar projection
-const LUANDA_BOUNDS = {
-  minLat: -9.02,
-  maxLat: -8.74,
-  minLng: 13.12,
-  maxLng: 13.36
-};
+import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../../utils/geohashUtils';
 
-function projectToRadar(lat: number, lng: number): { xPct: number; yPct: number } {
-  const x = ((lng - LUANDA_BOUNDS.minLng) / (LUANDA_BOUNDS.maxLng - LUANDA_BOUNDS.minLng)) * 100;
-  const y = (1 - (lat - LUANDA_BOUNDS.minLat) / (LUANDA_BOUNDS.maxLat - LUANDA_BOUNDS.minLat)) * 100;
+interface RadarBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
+const HUAMBO_ANCHORS = [
+  { name: 'Huambo Centro', lat: HUAMBO_DEFAULT_LAT, lng: HUAMBO_DEFAULT_LNG },
+  { name: 'Aeroporto Albano Machado', lat: -12.8089, lng: 15.7606 },
+  { name: 'São Pedro', lat: -12.762, lng: 15.724 },
+  { name: 'Lossambo', lat: -12.801, lng: 15.712 }
+];
+
+const LUANDA_ANCHORS = [
+  { name: 'Marginal / Ilha', lat: -8.805, lng: 13.235 },
+  { name: 'Aeroporto 4 Fev', lat: -8.858, lng: 13.231 },
+  { name: 'Viana', lat: -8.905, lng: 13.33 },
+  { name: 'Talatona', lat: -8.918, lng: 13.185 },
+  { name: 'Kilamba', lat: -8.995, lng: 13.255 }
+];
+
+function projectToRadar(lat: number, lng: number, bounds: RadarBounds): { xPct: number; yPct: number } {
+  const x = ((lng - bounds.minLng) / Math.max(0.0001, bounds.maxLng - bounds.minLng)) * 100;
+  const y = (1 - (lat - bounds.minLat) / Math.max(0.0001, bounds.maxLat - bounds.minLat)) * 100;
   return {
     xPct: Math.max(8, Math.min(92, x)),
     yPct: Math.max(10, Math.min(90, y))
@@ -163,6 +179,68 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
       return true;
     });
   }, [drivers, busyDriverIds, fleetFilter]);
+
+  const radarBounds = useMemo<RadarBounds>(() => {
+    const coords: { lat: number; lng: number }[] = [];
+    for (const r of [...searchingRides, ...activeRides]) {
+      if (Number.isFinite(r.originLat) && Number.isFinite(r.originLng)) {
+        coords.push({ lat: r.originLat, lng: r.originLng });
+      }
+      if (Number.isFinite(r.destinationLat) && Number.isFinite(r.destinationLng)) {
+        coords.push({ lat: r.destinationLat, lng: r.destinationLng });
+      }
+    }
+    const prioritizedDrivers = visibleDrivers.filter(
+      (d) => d.status === 'online' || busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving'
+    );
+    const driverPool = prioritizedDrivers.length > 0 ? prioritizedDrivers : visibleDrivers;
+    for (const d of driverPool) {
+      if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) {
+        coords.push({ lat: d.lat, lng: d.lng });
+      }
+    }
+
+    if (coords.length === 0) {
+      return {
+        minLat: HUAMBO_DEFAULT_LAT - 0.045,
+        maxLat: HUAMBO_DEFAULT_LAT + 0.045,
+        minLng: HUAMBO_DEFAULT_LNG - 0.045,
+        maxLng: HUAMBO_DEFAULT_LNG + 0.045
+      };
+    }
+
+    const minLatRaw = Math.min(...coords.map((c) => c.lat));
+    const maxLatRaw = Math.max(...coords.map((c) => c.lat));
+    const minLngRaw = Math.min(...coords.map((c) => c.lng));
+    const maxLngRaw = Math.max(...coords.map((c) => c.lng));
+    const padLat = Math.max(0.03, (maxLatRaw - minLatRaw) * 0.25);
+    const padLng = Math.max(0.03, (maxLngRaw - minLngRaw) * 0.25);
+
+    return {
+      minLat: minLatRaw - padLat,
+      maxLat: maxLatRaw + padLat,
+      minLng: minLngRaw - padLng,
+      maxLng: maxLngRaw + padLng
+    };
+  }, [searchingRides, activeRides, visibleDrivers, busyDriverIds]);
+
+  const radarAnchors = useMemo(() => {
+    const centerLat = (radarBounds.minLat + radarBounds.maxLat) / 2;
+    const centerLng = (radarBounds.minLng + radarBounds.maxLng) / 2;
+    if (Math.abs(centerLat - HUAMBO_DEFAULT_LAT) < 0.6 && Math.abs(centerLng - HUAMBO_DEFAULT_LNG) < 0.6) {
+      return HUAMBO_ANCHORS;
+    }
+    if (centerLat > -9.2 && centerLat < -8.65 && centerLng > 13.0 && centerLng < 13.55) {
+      return LUANDA_ANCHORS;
+    }
+    return [
+      {
+        name: `${centerLat.toFixed(4)}, ${centerLng.toFixed(4)}`,
+        lat: centerLat,
+        lng: centerLng
+      }
+    ];
+  }, [radarBounds]);
 
   const handleEmergencyShare = async (ride: FirestoreRideDocument, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -281,7 +359,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
             <div className="flex items-center gap-2">
               <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
               <h2 className="text-xs font-bold uppercase tracking-wider text-white">
-                Radar ao Vivo — Luanda (Firestore Real)
+                Radar ao Vivo — GPS Firestore
               </h2>
             </div>
 
@@ -312,14 +390,8 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
                 backgroundSize: '40px 40px'
               }}
             />
-            {[
-              { name: 'Marginal / Ilha', lat: -8.805, lng: 13.235 },
-              { name: 'Aeroporto 4 Fev', lat: -8.858, lng: 13.231 },
-              { name: 'Viana', lat: -8.905, lng: 13.33 },
-              { name: 'Talatona', lat: -8.918, lng: 13.185 },
-              { name: 'Kilamba', lat: -8.995, lng: 13.255 }
-            ].map((anchor) => {
-              const pos = projectToRadar(anchor.lat, anchor.lng);
+            {radarAnchors.map((anchor) => {
+              const pos = projectToRadar(anchor.lat, anchor.lng, radarBounds);
               return (
                 <div
                   key={anchor.name}
@@ -335,8 +407,8 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
             {/* Active / Searching Rides SVG Vectors */}
             <svg className="absolute inset-0 w-full h-full pointer-events-none">
               {[...searchingRides, ...activeRides].map((r) => {
-                const p1 = projectToRadar(r.originLat, r.originLng);
-                const p2 = projectToRadar(r.destinationLat, r.destinationLng);
+                const p1 = projectToRadar(r.originLat, r.originLng, radarBounds);
+                const p2 = projectToRadar(r.destinationLat, r.destinationLng, radarBounds);
                 return (
                   <line
                     key={r.id}
@@ -355,7 +427,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
 
             {/* Searching Ride Pins */}
             {searchingRides.map((r) => {
-              const pos = projectToRadar(r.originLat, r.originLng);
+              const pos = projectToRadar(r.originLat, r.originLng, radarBounds);
               return (
                 <button
                   key={`ride_${r.id}`}
@@ -376,7 +448,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
             {visibleDrivers.map((d) => {
               const isBusy = busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving';
               const isOnline = !isBusy && d.status === 'online' && d.accountStatus !== 'suspended';
-              const pos = projectToRadar(d.lat, d.lng);
+              const pos = projectToRadar(d.lat, d.lng, radarBounds);
               const colorClass = isBusy
                 ? 'bg-amber-400 text-neutral-950 border-amber-200'
                 : isOnline

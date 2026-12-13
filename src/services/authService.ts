@@ -36,6 +36,11 @@ import {
   handleFirestoreError,
   OperationType
 } from './firebase';
+import {
+  HUAMBO_DEFAULT_GEOHASH,
+  HUAMBO_DEFAULT_LAT,
+  HUAMBO_DEFAULT_LNG
+} from '../utils/geohashUtils';
 
 export const SUPER_ADMIN_EMAIL = 'silajunho@gmail.com';
 
@@ -199,9 +204,9 @@ function normalizeDriverDoc(uid: string, email: string, driverData: Record<strin
     phoneConfirmed: Boolean(driverData?.phoneConfirmed),
     docUrls: driverData?.docUrls as DriverDocUrls | undefined,
     welcomeAudioUrl: typeof driverData?.welcomeAudioUrl === 'string' ? driverData.welcomeAudioUrl : undefined,
-    lat: typeof driverData?.lat === 'number' ? driverData.lat : -8.8235,
-    lng: typeof driverData?.lng === 'number' ? driverData.lng : 13.236,
-    geohash: String(driverData?.geohash || 'kr7b1v')
+    lat: typeof driverData?.lat === 'number' ? driverData.lat : HUAMBO_DEFAULT_LAT,
+    lng: typeof driverData?.lng === 'number' ? driverData.lng : HUAMBO_DEFAULT_LNG,
+    geohash: String(driverData?.geohash || HUAMBO_DEFAULT_GEOHASH)
   };
 }
 
@@ -436,9 +441,9 @@ export async function registerDriverQuickOnboarding(input: {
       plateNumber: '',
       licenseNumber: '',
       address: '',
-      lat: -8.8235,
-      lng: 13.236,
-      geohash: 'kr7b1v',
+      lat: HUAMBO_DEFAULT_LAT,
+      lng: HUAMBO_DEFAULT_LNG,
+      geohash: HUAMBO_DEFAULT_GEOHASH,
       status: 'offline',
       accountStatus: 'active',
       onboardingStep: 1,
@@ -726,10 +731,10 @@ export async function registerDriverAccountBySuperAdmin(input: {
       vehicleModel: input.vehicleModel.trim(),
       plateNumber: input.vehiclePlate.trim().toUpperCase(),
       licenseNumber: '',
-      address: 'Luanda',
-      lat: -8.8235,
-      lng: 13.236,
-      geohash: 'kr7b1v',
+      address: 'Huambo',
+      lat: HUAMBO_DEFAULT_LAT,
+      lng: HUAMBO_DEFAULT_LNG,
+      geohash: HUAMBO_DEFAULT_GEOHASH,
       status: 'offline',
       accountStatus: 'active',
       onboardingStep: 3,
@@ -804,9 +809,9 @@ export function subscribeToSuperAdminDriversList(
           phoneConfirmed: Boolean(d.phoneConfirmed),
           docUrls: d.docUrls as DriverDocUrls | undefined,
           welcomeAudioUrl: typeof d.welcomeAudioUrl === 'string' ? d.welcomeAudioUrl : undefined,
-          lat: typeof d.lat === 'number' ? d.lat : -8.8235,
-          lng: typeof d.lng === 'number' ? d.lng : 13.236,
-          geohash: String(d.geohash || 'kr7b1v')
+          lat: typeof d.lat === 'number' ? d.lat : HUAMBO_DEFAULT_LAT,
+          lng: typeof d.lng === 'number' ? d.lng : HUAMBO_DEFAULT_LNG,
+          geohash: String(d.geohash || HUAMBO_DEFAULT_GEOHASH)
         };
       });
       onDrivers(list);
@@ -835,17 +840,43 @@ export async function approveDriverVerificationBySuperAdmin(driverUid: string): 
   }
 }
 
-export async function updateIsolatedDriverStatus(uid: string, status: 'online' | 'offline'): Promise<void> {
+export async function updateIsolatedDriverStatus(
+  uid: string,
+  status: 'online' | 'offline',
+  coords?: { lat: number; lng: number; geohash: string }
+): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
     return;
   }
   try {
     await updateDoc(doc(db, 'drivers', uid), {
       status,
+      ...(coords ? { lat: coords.lat, lng: coords.lng, geohash: coords.geohash } : {}),
       updatedAt: new Date().toISOString()
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `drivers/${uid}`);
+  }
+}
+
+export async function updateIsolatedDriverLocation(
+  uid: string,
+  coords: { lat: number; lng: number; geohash: string; speed?: number; heading?: number }
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+    return;
+  }
+  try {
+    await updateDoc(doc(db, 'drivers', uid), {
+      lat: coords.lat,
+      lng: coords.lng,
+      geohash: coords.geohash,
+      ...(typeof coords.speed === 'number' ? { speed: coords.speed } : {}),
+      ...(typeof coords.heading === 'number' ? { heading: coords.heading } : {}),
+      updatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    console.warn(`[RIDING.ao Driver GPS Sync (${uid})]:`, error);
   }
 }
 

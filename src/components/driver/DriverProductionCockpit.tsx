@@ -332,14 +332,33 @@ export const DriverProductionCockpit: React.FC = () => {
     let animId = 0;
     let pulse = 0;
 
-    const minLat = -9.03;
-    const maxLat = -8.76;
-    const minLng = 13.16;
-    const maxLng = 13.39;
+    const activePoints: [number, number][] = [
+      [currentDriver.lat, currentDriver.lng],
+      ...(activeTrip && activeTrip.status !== 'completed'
+        ? [
+            [activeTrip.origin.lat, activeTrip.origin.lng] as [number, number],
+            [activeTrip.destination.lat, activeTrip.destination.lng] as [number, number]
+          ]
+        : [])
+    ];
+    const rawMinLat = Math.min(...activePoints.map((p) => p[0]));
+    const rawMaxLat = Math.max(...activePoints.map((p) => p[0]));
+    const rawMinLng = Math.min(...activePoints.map((p) => p[1]));
+    const rawMaxLng = Math.max(...activePoints.map((p) => p[1]));
+    const padLat = Math.max(0.025, (rawMaxLat - rawMinLat) * 0.35);
+    const padLng = Math.max(0.025, (rawMaxLng - rawMinLng) * 0.35);
+
+    const minLat = rawMinLat - padLat;
+    const maxLat = rawMaxLat + padLat;
+    const minLng = rawMinLng - padLng;
+    const maxLng = rawMaxLng + padLng;
+
+    const showLuandaOverlay =
+      maxLat >= -9.12 && minLat <= -8.70 && maxLng >= 13.08 && minLng <= 13.45;
 
     const project = (lat: number, lng: number, w: number, h: number) => ({
-      x: ((lng - minLng) / (maxLng - minLng)) * w,
-      y: ((maxLat - lat) / (maxLat - minLat)) * h
+      x: ((lng - minLng) / Math.max(0.0001, maxLng - minLng)) * w,
+      y: ((maxLat - lat) / Math.max(0.0001, maxLat - minLat)) * h
     });
 
     const render = () => {
@@ -361,45 +380,47 @@ export const DriverProductionCockpit: React.FC = () => {
       ctx.fillStyle = '#070B11';
       ctx.fillRect(0, 0, w, h);
 
-      // Luanda Atlantic coastline
-      ctx.fillStyle = '#0B1B30';
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(w * 0.42, 0);
-      ctx.quadraticCurveTo(w * 0.32, h * 0.28, w * 0.22, h * 0.54);
-      ctx.quadraticCurveTo(w * 0.12, h * 0.78, w * 0.03, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fill();
+      if (showLuandaOverlay) {
+        // Luanda Atlantic coastline
+        ctx.fillStyle = '#0B1B30';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(w * 0.42, 0);
+        ctx.quadraticCurveTo(w * 0.32, h * 0.28, w * 0.22, h * 0.54);
+        ctx.quadraticCurveTo(w * 0.12, h * 0.78, w * 0.03, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.25)';
-      ctx.lineWidth = 2 * dpr;
-      ctx.stroke();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.25)';
+        ctx.lineWidth = 2 * dpr;
+        ctx.stroke();
 
-      // Subtle urban arterial roads
-      const pMarginal = project(-8.8095, 13.2384, w, h);
-      const pMutamba = project(-8.8142, 13.2335, w, h);
-      const pAirport = project(-8.8584, 13.2312, w, h);
-      const pTalatona = project(-8.9182, 13.1802, w, h);
-      const pKilamba = project(-8.995, 13.256, w, h);
-      const pViana = project(-8.905, 13.372, w, h);
+        // Subtle urban arterial roads
+        const pMarginal = project(-8.8095, 13.2384, w, h);
+        const pMutamba = project(-8.8142, 13.2335, w, h);
+        const pAirport = project(-8.8584, 13.2312, w, h);
+        const pTalatona = project(-8.9182, 13.1802, w, h);
+        const pKilamba = project(-8.995, 13.256, w, h);
+        const pViana = project(-8.905, 13.372, w, h);
 
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 4 * dpr;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(pMarginal.x, pMarginal.y);
-      ctx.lineTo(pMutamba.x, pMutamba.y);
-      ctx.lineTo(pAirport.x, pAirport.y);
-      ctx.lineTo(pTalatona.x, pTalatona.y);
-      ctx.lineTo(pKilamba.x, pKilamba.y);
-      ctx.stroke();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 4 * dpr;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pMarginal.x, pMarginal.y);
+        ctx.lineTo(pMutamba.x, pMutamba.y);
+        ctx.lineTo(pAirport.x, pAirport.y);
+        ctx.lineTo(pTalatona.x, pTalatona.y);
+        ctx.lineTo(pKilamba.x, pKilamba.y);
+        ctx.stroke();
 
-      ctx.beginPath();
-      ctx.moveTo(pAirport.x, pAirport.y);
-      ctx.lineTo(pViana.x, pViana.y);
-      ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(pAirport.x, pAirport.y);
+        ctx.lineTo(pViana.x, pViana.y);
+        ctx.stroke();
+      }
 
       // Secondary neighborhood grid
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';

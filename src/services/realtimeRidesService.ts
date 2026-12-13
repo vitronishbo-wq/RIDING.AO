@@ -18,6 +18,7 @@ import {
   where
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../utils/geohashUtils';
 
 export type FirestoreRideStatus =
   | 'searching'
@@ -79,12 +80,12 @@ function mapSnapshotToRideDoc(id: string, data: Record<string, any>): FirestoreR
     passengerId: String(data.passengerId || ''),
     passengerName: String(data.passengerName || 'Passageiro RIDING'),
     passengerPhone: typeof data.passengerPhone === 'string' ? data.passengerPhone : '+244 923 100 200',
-    originName: String(data.originName || 'Luanda'),
+    originName: String(data.originName || 'Huambo'),
     destinationName: String(data.destinationName || 'Destino'),
-    originLat: typeof data.originLat === 'number' ? data.originLat : -8.8383,
-    originLng: typeof data.originLng === 'number' ? data.originLng : 13.2344,
-    destinationLat: typeof data.destinationLat === 'number' ? data.destinationLat : -8.8142,
-    destinationLng: typeof data.destinationLng === 'number' ? data.destinationLng : 13.2335,
+    originLat: typeof data.originLat === 'number' ? data.originLat : HUAMBO_DEFAULT_LAT,
+    originLng: typeof data.originLng === 'number' ? data.originLng : HUAMBO_DEFAULT_LNG,
+    destinationLat: typeof data.destinationLat === 'number' ? data.destinationLat : HUAMBO_DEFAULT_LAT,
+    destinationLng: typeof data.destinationLng === 'number' ? data.destinationLng : HUAMBO_DEFAULT_LNG,
     estimatedPriceAOA: typeof data.estimatedPriceAOA === 'number' ? data.estimatedPriceAOA : 500,
     distanceKm: typeof data.distanceKm === 'number' ? data.distanceKm : 2.5,
     durationMins: typeof data.durationMins === 'number' ? data.durationMins : 10,

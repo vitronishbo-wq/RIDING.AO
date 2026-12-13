@@ -7,6 +7,10 @@
 
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 
+export const HUAMBO_DEFAULT_LAT = -12.7761;
+export const HUAMBO_DEFAULT_LNG = 15.7392;
+export const HUAMBO_DEFAULT_GEOHASH = encodeGeohash(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG, 6);
+
 export function calculateHaversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371; // Earth radius in km
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
