@@ -53,10 +53,14 @@ import {
 import {
   computeDeadReckoningPosition,
   DEAD_RECKONING_LIMITS,
-  DriverGpsSyncSnapshot,
-  shouldSyncDriverLocationToFirestore,
   validateGnssTelemetryPoint
 } from '../utils/adaptiveGps';
+import {
+  DriverGpsSyncSnapshot,
+  encodeGeohash6,
+  evaluateDriverGpsSync,
+  isValidCoordinate
+} from '../shared/geoRadar';
 import { financialLedgerEngine } from '../utils/financialLedgerEngine';
 import { parseRoute, buildCanonicalPath, navigateToSpa, MasterTab, VALID_MASTER_TABS } from '../utils/spaRouter';
 import { onAuthStateChanged, User } from 'firebase/auth';
@@ -1223,13 +1227,20 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [shellMode, cockpitDriverUid]);
 
-  // REAL DEVICE GEOLOCATION: Online Driver (/driver) -> syncs to React state + throttled Firestore writes
-  // Quota rules:
-  // - Offline: stop watchPosition immediately
-  // - Online stationary: max every 60s
-  // - Online moving: every 15s or >= 50m displacement
+  // REAL DEVICE GEOLOCATION: Mutually exclusive GPS state machine (/driver)
+  // - Offline: clears watchPosition & heartbeat immediately
   // - Active ride: every 5s or >= 20m displacement
+  // - Online moving (outside ride): every 15s or >= 50m displacement
+  // - Online stationary (prevails over 15s): single 60s heartbeat keeping TTL (120s) alive
   const lastDriverFirestoreSyncRef = useRef<DriverGpsSyncSnapshot | null>(null);
+  const driverHeartbeatTimerRef = useRef<number | null>(null);
+  const latestDriverSampleRef = useRef<{
+    lat: number;
+    lng: number;
+    speedKmH: number;
+    heading: number;
+  } | null>(null);
+
   const isDriverInActiveRide = Boolean(
     activeTrip &&
       (activeTrip.status === 'matched' ||
@@ -1241,12 +1252,60 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   isDriverInActiveRideRef.current = isDriverInActiveRide;
 
   useEffect(() => {
+    const clearHeartbeat = () => {
+      if (driverHeartbeatTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(driverHeartbeatTimerRef.current);
+        driverHeartbeatTimerRef.current = null;
+      }
+    };
+
     if (shellMode !== 'driver_view' || (!isCockpitDriverOnline && !isDriverInActiveRide)) {
+      clearHeartbeat();
       lastDriverFirestoreSyncRef.current = null;
+      latestDriverSampleRef.current = null;
       return;
     }
 
     let active = true;
+
+    const scheduleSingleHeartbeat = (uid: string, delayMs: number) => {
+      clearHeartbeat();
+      if (!active || typeof window === 'undefined' || delayMs <= 0) return;
+
+      driverHeartbeatTimerRef.current = window.setTimeout(() => {
+        if (!active) return;
+        const sample = latestDriverSampleRef.current;
+        if (!sample || !isValidCoordinate(sample.lat, sample.lng)) return;
+        const now = Date.now();
+        const evaluation = evaluateDriverGpsSync(lastDriverFirestoreSyncRef.current, {
+          isOnline: isCockpitDriverOnline,
+          inActiveTrip: isDriverInActiveRideRef.current,
+          lat: sample.lat,
+          lng: sample.lng,
+          speedKmH: sample.speedKmH,
+          now
+        });
+
+        if (evaluation.mode === 'OFFLINE') {
+          clearHeartbeat();
+          return;
+        }
+
+        if (evaluation.shouldWrite) {
+          const geohash = encodeGeohash6(sample.lat, sample.lng, 6);
+          lastDriverFirestoreSyncRef.current = { lat: sample.lat, lng: sample.lng, timestamp: now };
+          void updateIsolatedDriverLocation(uid, {
+            lat: sample.lat,
+            lng: sample.lng,
+            geohash,
+            speed: sample.speedKmH,
+            heading: sample.heading
+          });
+        }
+        scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
+      }, delayMs);
+    };
+
     const syncDriverCoords = (
       lat: number,
       lng: number,
@@ -1254,11 +1313,13 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       heading: number | null,
       forceWrite = false
     ) => {
-      if (!active || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      const geohash = encodeGeohash(lat, lng, 6);
+      if (!active || !isValidCoordinate(lat, lng)) return;
+      const geohash = encodeGeohash6(lat, lng, 6);
       const speedKmH =
         typeof speedMs === 'number' && Number.isFinite(speedMs) && speedMs >= 0 ? Math.round(speedMs * 3.6) : 0;
       const resolvedHeading = typeof heading === 'number' && Number.isFinite(heading) ? Math.round(heading) : 0;
+
+      latestDriverSampleRef.current = { lat, lng, speedKmH, heading: resolvedHeading };
 
       if (resolvedAuthRoleRef.current === 'DRIVER' && authenticatedDriverProfile?.uid) {
         const uid = authenticatedDriverProfile.uid;
@@ -1266,16 +1327,21 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           prev ? { ...prev, lat, lng, geohash } : prev
         );
         const now = Date.now();
-        const shouldWrite =
-          forceWrite ||
-          shouldSyncDriverLocationToFirestore(lastDriverFirestoreSyncRef.current, {
-            lat,
-            lng,
-            speedKmH,
-            inActiveTrip: isDriverInActiveRideRef.current,
-            now
-          });
-        if (shouldWrite) {
+        const evaluation = evaluateDriverGpsSync(lastDriverFirestoreSyncRef.current, {
+          isOnline: isCockpitDriverOnline,
+          inActiveTrip: isDriverInActiveRideRef.current,
+          lat,
+          lng,
+          speedKmH,
+          now
+        });
+
+        if (evaluation.mode === 'OFFLINE') {
+          clearHeartbeat();
+          return;
+        }
+
+        if (forceWrite || evaluation.shouldWrite) {
           lastDriverFirestoreSyncRef.current = { lat, lng, timestamp: now };
           void updateIsolatedDriverLocation(uid, {
             lat,
@@ -1284,6 +1350,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             speed: speedKmH,
             heading: resolvedHeading
           });
+          scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
+        } else if (driverHeartbeatTimerRef.current === null) {
+          scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
         }
       } else {
         setDrivers((prev) =>
@@ -1298,7 +1367,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       syncDriverCoords(HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG, 0, 0, true);
-      return;
+      return () => {
+        active = false;
+        clearHeartbeat();
+        lastDriverFirestoreSyncRef.current = null;
+        latestDriverSampleRef.current = null;
+      };
     }
 
     const geoOptions: PositionOptions = {
@@ -1332,7 +1406,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       active = false;
       navigator.geolocation.clearWatch(watchId);
+      clearHeartbeat();
       lastDriverFirestoreSyncRef.current = null;
+      latestDriverSampleRef.current = null;
     };
   }, [shellMode, isCockpitDriverOnline, isDriverInActiveRide, cockpitDriverUid, authenticatedDriverProfile?.uid]);
 

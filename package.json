@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/tests/runIntegrationTests.ts",
+    "test": "tsx src/tests/geoRadarUnitTests.ts && tsx src/tests/runIntegrationTests.ts",
     "test:integration": "tsx src/tests/runIntegrationTests.ts",
     "rollback:verify": "npm run build && echo 'Rollback build verification passed'",
     "rollback:hosting": "firebase hosting:channel:deploy rollback-target && echo 'Deployed to rollback channel'"

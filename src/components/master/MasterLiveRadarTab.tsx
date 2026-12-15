@@ -18,6 +18,7 @@ import { FirestoreRideDocument } from '../../services/realtimeRidesService';
 import { useSystem } from '../../context/SystemContext';
 import { RidingDarkMap } from '../maps/RidingDarkMap';
 import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../../utils/geohashUtils';
+import { isDriverPresentWithinTtl } from '../../shared/geoRadar';
 import {
   Radio,
   AlertTriangle,
@@ -64,13 +65,14 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
   }, [rides]);
 
   const driverStateCounts = useMemo(() => {
+    const now = Date.now();
     let online = 0;
     let busy = 0;
     let offline = 0;
     for (const d of drivers) {
       if (busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving') {
         busy++;
-      } else if (d.status === 'online' && d.accountStatus !== 'suspended') {
+      } else if (isDriverPresentWithinTtl(d, now)) {
         online++;
       } else {
         offline++;
@@ -136,9 +138,10 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
   }, [searchingRides, drivers, onSelectRide, onGoToCash, onSelectDriver]);
 
   const visibleDrivers = useMemo(() => {
+    const now = Date.now();
     return drivers.filter((d) => {
       const isBusy = busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving';
-      const isOnline = !isBusy && d.status === 'online' && d.accountStatus !== 'suspended';
+      const isOnline = !isBusy && isDriverPresentWithinTtl(d, now);
       if (fleetFilter === 'ONLINE') return isOnline;
       if (fleetFilter === 'BUSY') return isBusy;
       if (fleetFilter === 'OFFLINE') return !isOnline && !isBusy;
@@ -147,6 +150,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
   }, [drivers, busyDriverIds, fleetFilter]);
 
   const radarMapData = useMemo(() => {
+    const now = Date.now();
     const autoFitPoints: [number, number][] = [];
     for (const r of [...searchingRides, ...activeRides]) {
       if (Number.isFinite(r.originLat) && Number.isFinite(r.originLng)) {
@@ -158,7 +162,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
     }
 
     const prioritizedDrivers = visibleDrivers.filter(
-      (d) => d.status === 'online' || busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving'
+      (d) => isDriverPresentWithinTtl(d, now) || busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving'
     );
     const driverPool = prioritizedDrivers.length > 0 ? prioritizedDrivers : visibleDrivers;
     for (const d of driverPool) {
@@ -179,7 +183,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
       .filter((d) => Number.isFinite(d.lat) && Number.isFinite(d.lng))
       .map((d) => {
         const isBusy = busyDriverIds.has(d.uid) || d.status === 'in_trip' || d.status === 'arriving';
-        const isOnline = !isBusy && d.status === 'online' && d.accountStatus !== 'suspended';
+        const isOnline = !isBusy && isDriverPresentWithinTtl(d, now);
         const state: 'online' | 'busy' | 'offline' = isBusy ? 'busy' : isOnline ? 'online' : 'offline';
         return {
           id: d.uid,

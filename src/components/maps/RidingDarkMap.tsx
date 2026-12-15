@@ -59,6 +59,8 @@ interface AnimatedMarkerEntry {
   marker: L.Marker;
   currentLat: number;
   currentLng: number;
+  targetLat: number;
+  targetLng: number;
   stateSig: string;
   animFrameId: number | null;
   onClick?: () => void;
@@ -71,6 +73,16 @@ function animateLeafletMarker(
   targetLat: number,
   targetLng: number
 ): void {
+  if (
+    Math.abs(targetLat - entry.targetLat) < 1e-6 &&
+    Math.abs(targetLng - entry.targetLng) < 1e-6
+  ) {
+    return;
+  }
+
+  entry.targetLat = targetLat;
+  entry.targetLng = targetLng;
+
   const deltaLat = targetLat - entry.currentLat;
   const deltaLng = targetLng - entry.currentLng;
 
@@ -373,6 +385,8 @@ export const RidingDarkMap: React.FC<RidingDarkMapProps> = ({
           marker,
           currentLat: fm.lat,
           currentLng: fm.lng,
+          targetLat: fm.lat,
+          targetLng: fm.lng,
           stateSig,
           animFrameId: null,
           onClick: fm.onClick
@@ -414,6 +428,8 @@ export const RidingDarkMap: React.FC<RidingDarkMapProps> = ({
           marker,
           currentLat: driverPoint.lat,
           currentLng: driverPoint.lng,
+          targetLat: driverPoint.lat,
+          targetLng: driverPoint.lng,
           stateSig,
           animFrameId: null
         };

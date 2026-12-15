@@ -855,6 +855,11 @@ export async function updateIsolatedDriverStatus(
       updatedAt: new Date().toISOString()
     });
   } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'not-found') {
+      console.warn(`[RIDING.ao Driver Status (${uid})]: perfil ainda não inicializado no Firestore.`);
+      return;
+    }
     handleFirestoreError(error, OperationType.UPDATE, `drivers/${uid}`);
   }
 }
@@ -876,6 +881,11 @@ export async function updateIsolatedDriverLocation(
       updatedAt: new Date().toISOString()
     });
   } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'not-found') {
+      console.warn(`[RIDING.ao Driver GPS Sync (${uid})]: documento inexistente no Firestore; ignorado sem sobrescrever perfil.`);
+      return;
+    }
     console.warn(`[RIDING.ao Driver GPS Sync (${uid})]:`, error);
   }
 }

@@ -23,6 +23,12 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { costOptimizer } from '../utils/costOptimizer';
 import { strategicCache, CacheTier } from '../utils/strategicCache';
+import {
+  DRIVER_PRESENCE_TTL_MS,
+  filterDriversWithinRadius,
+  getGeohash9Cells,
+  isDriverPresentWithinTtl
+} from '../shared/geoRadar';
 
 export interface IndexedPaginationOptions {
   limitCount?: number;
@@ -171,16 +177,92 @@ export async function getNearbyOnlineDrivers(
         const geohashEnd = geohashPrefix + '\uf8ff';
         const q = query(
           collection(db, 'drivers'),
-          where('status', '==', 'ONLINE'),
+          where('status', '==', 'online'),
           where('geohash', '>=', geohashPrefix),
           where('geohash', '<=', geohashEnd),
           limit(maxDrivers)
         );
 
+        const now = Date.now();
         const snapshot = await getDocs(q);
-        return snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        return snapshot.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: d.id,
+              ...data,
+              status: typeof data.status === 'string' ? data.status : undefined,
+              isOnline: typeof data.isOnline === 'boolean' ? data.isOnline : undefined,
+              accountStatus: typeof data.accountStatus === 'string' ? data.accountStatus : undefined,
+              updatedAt: data.updatedAt as string | number | undefined
+            };
+          })
+          .filter((d) =>
+            isDriverPresentWithinTtl(
+              {
+                status: d.status,
+                isOnline: d.isOnline,
+                accountStatus: d.accountStatus,
+                updatedAt: d.updatedAt
+              },
+              now,
+              DRIVER_PRESENCE_TTL_MS
+            )
+          );
       } catch (err) {
         handleFirestoreError(err, OperationType.LIST, 'drivers/nearby');
+      }
+    },
+    5000
+  );
+}
+
+/**
+ * 9-Cell Geohash6 + Haversine + 120s TTL driver radar query
+ */
+export async function getNearbyDriversByCoordinates(
+  originLat: number,
+  originLng: number,
+  radiusMeters = 3000,
+  maxDrivers = 20
+) {
+  const cells9 = getGeohash9Cells(originLat, originLng, 6);
+  const cacheKey = `drivers:radar9:${cells9[0]}:${radiusMeters}:${maxDrivers}`;
+  return strategicCache.execute(
+    cacheKey,
+    CacheTier.TIER_1_NEAR_REALTIME,
+    async () => {
+      try {
+        const q = query(
+          collection(db, 'drivers'),
+          where('status', '==', 'online'),
+          where('geohash', 'in', cells9),
+          limit(maxDrivers)
+        );
+
+        const snapshot = await getDocs(q);
+        const candidates = snapshot.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: d.id,
+            ...data,
+            lat: typeof data.lat === 'number' ? data.lat : NaN,
+            lng: typeof data.lng === 'number' ? data.lng : NaN,
+            geohash: typeof data.geohash === 'string' ? data.geohash : undefined,
+            status: typeof data.status === 'string' ? data.status : undefined,
+            isOnline: typeof data.isOnline === 'boolean' ? data.isOnline : undefined,
+            accountStatus: typeof data.accountStatus === 'string' ? data.accountStatus : undefined,
+            updatedAt: data.updatedAt as string | number | undefined
+          };
+        });
+
+        return filterDriversWithinRadius(originLat, originLng, radiusMeters, candidates, {
+          use9CellFilter: true,
+          requirePresenceTtl: true,
+          ttlMs: DRIVER_PRESENCE_TTL_MS
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.LIST, 'drivers/radar9');
       }
     },
     5000
