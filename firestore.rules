@@ -35,10 +35,11 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isSuperAdminEmail() && (
+      return isVerifiedAuth() && (
         request.auth.token.role == 'SUPER_ADMIN' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email.lower() == 'fevereirosila1@gmail.com'
+        request.auth.token.super_admin == true ||
+        request.auth.token.admin == true ||
+        isSuperAdminEmail()
       );
     }
 
@@ -180,13 +181,25 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    function isValidAuditLogCreate(logId) {
+      let d = incoming();
+      return isValidId(logId) &&
+        d.keys().hasAll(['id', 'action', 'targetType', 'targetId', 'summary', 'actorUid', 'actorEmail', 'createdAt']) &&
+        d.keys().hasOnly(['id', 'action', 'targetType', 'targetId', 'summary', 'actorUid', 'actorEmail', 'createdAt']) &&
+        d.id == logId &&
+        d.action is string && d.action.size() > 0 && d.action.size() <= 120 &&
+        d.targetType in ['DRIVER', 'RIDE', 'CASH', 'RULES', 'SHARE'] &&
+        d.targetId is string && d.targetId.size() > 0 && d.targetId.size() <= 128 &&
+        d.summary is string && d.summary.size() <= 1000 &&
+        d.actorUid is string && d.actorUid == request.auth.uid &&
+        d.actorEmail is string && d.actorEmail.size() >= 3 && d.actorEmail.size() <= 200 &&
+        (request.auth.token.email == null || d.actorEmail.lower() == request.auth.token.email.lower()) &&
+        d.createdAt is string && d.createdAt.size() > 0 && d.createdAt.size() <= 64;
+    }
+
     match /audit_logs/{logId} {
-      allow read: if isSuperAdmin();
-      allow create: if isSuperAdmin() &&
-        isValidId(logId) &&
-        incoming().actorEmail is string &&
-        incoming().actorEmail.lower() == 'fevereirosila1@gmail.com' &&
-        incoming().action is string;
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidAuditLogCreate(logId);
       allow update, delete: if false;
     }
 
@@ -503,7 +516,7 @@ service cloud.firestore {
           ])
         )
       );
-      allow delete: if isSuperAdmin();
+      allow delete: if false;
 
       match /private_contact/{contactDocId} {
         allow get: if isValidId(rideId) && contactDocId == 'participants' && (
@@ -517,28 +530,71 @@ service cloud.firestore {
             )
           )
         );
-        allow list: if false;
-        allow create, update: if isValidId(rideId) && contactDocId == 'participants' && (
-          isSuperAdmin() ||
+        allow list: if isSuperAdmin();
+        allow create: if isValidId(rideId) && contactDocId == 'participants' &&
+          isAuthenticated() &&
+          incoming().keys().hasOnly(['passengerId', 'passengerPhone', 'driverId', 'driverPhone', 'updatedAt']) &&
+          (!incoming().keys().hasAny(['updatedAt']) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 64)) &&
           (
-            isAuthenticated() &&
-            incoming().keys().hasOnly(['passengerId', 'passengerPhone', 'driverId', 'driverPhone', 'updatedAt']) &&
             (
-              (
-                get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid &&
-                get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['searching', 'accepted', 'arrived', 'in_progress'] &&
-                (!incoming().keys().hasAny(['driverPhone']) || (resource != null && incoming().driverPhone == resource.data.driverPhone))
-              ) ||
-              (
-                get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid &&
-                get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
-                (!incoming().keys().hasAny(['passengerPhone']) || (resource != null && incoming().passengerPhone == resource.data.passengerPhone))
-              )
+              get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid &&
+              get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['searching', 'accepted', 'arrived', 'in_progress'] &&
+              incoming().keys().hasAll(['passengerId', 'passengerPhone']) &&
+              incoming().passengerId == request.auth.uid &&
+              incoming().passengerPhone is string &&
+              incoming().passengerPhone.size() >= 9 &&
+              incoming().passengerPhone.size() <= 32 &&
+              !incoming().keys().hasAny(['driverId', 'driverPhone'])
+            ) ||
+            (
+              get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid &&
+              get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
+              incoming().keys().hasAll(['driverId', 'driverPhone']) &&
+              incoming().driverId == request.auth.uid &&
+              incoming().driverPhone is string &&
+              incoming().driverPhone.size() >= 9 &&
+              incoming().driverPhone.size() <= 32 &&
+              !incoming().keys().hasAny(['passengerId', 'passengerPhone'])
             )
-          )
-        );
-        allow delete: if isSuperAdmin();
+          );
+        allow update: if isValidId(rideId) && contactDocId == 'participants' &&
+          isAuthenticated() &&
+          incoming().keys().hasOnly(['passengerId', 'passengerPhone', 'driverId', 'driverPhone', 'updatedAt']) &&
+          (!incoming().keys().hasAny(['updatedAt']) || (incoming().updatedAt is string && incoming().updatedAt.size() <= 64)) &&
+          (
+            (
+              get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid &&
+              get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
+              !existing().keys().hasAny(['driverPhone', 'driverId']) &&
+              incoming().keys().hasAll(['driverId', 'driverPhone']) &&
+              incoming().driverId == request.auth.uid &&
+              incoming().driverPhone is string &&
+              incoming().driverPhone.size() >= 9 &&
+              incoming().driverPhone.size() <= 32 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['driverId', 'driverPhone', 'updatedAt']) &&
+              (!existing().keys().hasAny(['passengerPhone']) || incoming().passengerPhone == existing().passengerPhone) &&
+              (!existing().keys().hasAny(['passengerId']) || incoming().passengerId == existing().passengerId)
+            ) ||
+            (
+              get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid &&
+              get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['searching', 'accepted', 'arrived', 'in_progress'] &&
+              !existing().keys().hasAny(['passengerPhone', 'passengerId']) &&
+              incoming().keys().hasAll(['passengerId', 'passengerPhone']) &&
+              incoming().passengerId == request.auth.uid &&
+              incoming().passengerPhone is string &&
+              incoming().passengerPhone.size() >= 9 &&
+              incoming().passengerPhone.size() <= 32 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['passengerId', 'passengerPhone', 'updatedAt']) &&
+              (!existing().keys().hasAny(['driverPhone']) || incoming().driverPhone == existing().driverPhone) &&
+              (!existing().keys().hasAny(['driverId']) || incoming().driverId == existing().driverId)
+            )
+          );
+        allow delete: if false;
       }
+    }
+
+    match /{path=**}/private_contact/{contactDocId} {
+      allow get, list: if isSuperAdmin();
     }
 
     match /active_trips/{tripId} {
