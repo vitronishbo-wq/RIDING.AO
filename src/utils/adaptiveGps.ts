@@ -9,6 +9,7 @@
  */
 
 import { GnssRawTelemetry, GpsConfidenceLevel } from '../types/architecture';
+import { calculateHaversineDistanceKm } from './geohashUtils';
 
 export interface AdaptiveGpsRule {
   stateName: string;
@@ -194,3 +195,54 @@ export function validateGnssTelemetryPoint(
 
   return { isValid: true, sanitizedSpeedKmH: speedKmH };
 }
+
+export interface DriverGpsSyncSnapshot {
+  lat: number;
+  lng: number;
+  timestamp: number;
+}
+
+export const DRIVER_GPS_FIRESTORE_THROTTLE = {
+  STATIONARY_INTERVAL_MS: 60_000,
+  MOVING_INTERVAL_MS: 15_000,
+  MOVING_DISTANCE_M: 50,
+  ACTIVE_RIDE_INTERVAL_MS: 5_000,
+  ACTIVE_RIDE_DISTANCE_M: 20,
+  MOVING_SPEED_THRESHOLD_KMH: 1.5
+} as const;
+
+export function shouldSyncDriverLocationToFirestore(
+  lastSync: DriverGpsSyncSnapshot | null,
+  current: { lat: number; lng: number; speedKmH: number; inActiveTrip: boolean; now?: number }
+): boolean {
+  if (!Number.isFinite(current.lat) || !Number.isFinite(current.lng)) {
+    return false;
+  }
+  if (!lastSync) {
+    return true;
+  }
+
+  const now = current.now ?? Date.now();
+  const elapsedMs = Math.max(0, now - lastSync.timestamp);
+  const distanceMeters =
+    calculateHaversineDistanceKm(lastSync.lat, lastSync.lng, current.lat, current.lng) * 1000;
+
+  if (current.inActiveTrip) {
+    return (
+      elapsedMs >= DRIVER_GPS_FIRESTORE_THROTTLE.ACTIVE_RIDE_INTERVAL_MS ||
+      distanceMeters >= DRIVER_GPS_FIRESTORE_THROTTLE.ACTIVE_RIDE_DISTANCE_M
+    );
+  }
+
+  if (distanceMeters >= DRIVER_GPS_FIRESTORE_THROTTLE.MOVING_DISTANCE_M) {
+    return true;
+  }
+
+  const isMoving = current.speedKmH > DRIVER_GPS_FIRESTORE_THROTTLE.MOVING_SPEED_THRESHOLD_KMH;
+  if (isMoving) {
+    return elapsedMs >= DRIVER_GPS_FIRESTORE_THROTTLE.MOVING_INTERVAL_MS;
+  }
+
+  return elapsedMs >= DRIVER_GPS_FIRESTORE_THROTTLE.STATIONARY_INTERVAL_MS;
+}
+

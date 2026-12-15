@@ -53,6 +53,8 @@ import {
 import {
   computeDeadReckoningPosition,
   DEAD_RECKONING_LIMITS,
+  DriverGpsSyncSnapshot,
+  shouldSyncDriverLocationToFirestore,
   validateGnssTelemetryPoint
 } from '../utils/adaptiveGps';
 import { financialLedgerEngine } from '../utils/financialLedgerEngine';
@@ -1221,16 +1223,41 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [shellMode, cockpitDriverUid]);
 
-  // REAL DEVICE GEOLOCATION: Online Driver (/driver) -> syncs to React state + Firestore
-  const lastDriverFirestoreSyncRef = useRef<number>(0);
+  // REAL DEVICE GEOLOCATION: Online Driver (/driver) -> syncs to React state + throttled Firestore writes
+  // Quota rules:
+  // - Offline: stop watchPosition immediately
+  // - Online stationary: max every 60s
+  // - Online moving: every 15s or >= 50m displacement
+  // - Active ride: every 5s or >= 20m displacement
+  const lastDriverFirestoreSyncRef = useRef<DriverGpsSyncSnapshot | null>(null);
+  const isDriverInActiveRide = Boolean(
+    activeTrip &&
+      (activeTrip.status === 'matched' ||
+        activeTrip.status === 'driver_en_route' ||
+        activeTrip.status === 'driver_arrived' ||
+        activeTrip.status === 'in_progress')
+  );
+  const isDriverInActiveRideRef = useRef<boolean>(isDriverInActiveRide);
+  isDriverInActiveRideRef.current = isDriverInActiveRide;
+
   useEffect(() => {
-    if (shellMode !== 'driver_view' || !isCockpitDriverOnline) return;
+    if (shellMode !== 'driver_view' || (!isCockpitDriverOnline && !isDriverInActiveRide)) {
+      lastDriverFirestoreSyncRef.current = null;
+      return;
+    }
 
     let active = true;
-    const syncDriverCoords = (lat: number, lng: number, speedMs: number | null, heading: number | null, forceWrite = false) => {
+    const syncDriverCoords = (
+      lat: number,
+      lng: number,
+      speedMs: number | null,
+      heading: number | null,
+      forceWrite = false
+    ) => {
       if (!active || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
       const geohash = encodeGeohash(lat, lng, 6);
-      const speedKmH = typeof speedMs === 'number' && Number.isFinite(speedMs) && speedMs >= 0 ? Math.round(speedMs * 3.6) : 0;
+      const speedKmH =
+        typeof speedMs === 'number' && Number.isFinite(speedMs) && speedMs >= 0 ? Math.round(speedMs * 3.6) : 0;
       const resolvedHeading = typeof heading === 'number' && Number.isFinite(heading) ? Math.round(heading) : 0;
 
       if (resolvedAuthRoleRef.current === 'DRIVER' && authenticatedDriverProfile?.uid) {
@@ -1239,8 +1266,17 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           prev ? { ...prev, lat, lng, geohash } : prev
         );
         const now = Date.now();
-        if (forceWrite || now - lastDriverFirestoreSyncRef.current >= 3000) {
-          lastDriverFirestoreSyncRef.current = now;
+        const shouldWrite =
+          forceWrite ||
+          shouldSyncDriverLocationToFirestore(lastDriverFirestoreSyncRef.current, {
+            lat,
+            lng,
+            speedKmH,
+            inActiveTrip: isDriverInActiveRideRef.current,
+            now
+          });
+        if (shouldWrite) {
+          lastDriverFirestoreSyncRef.current = { lat, lng, timestamp: now };
           void updateIsolatedDriverLocation(uid, {
             lat,
             lng,
@@ -1268,7 +1304,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const geoOptions: PositionOptions = {
       enableHighAccuracy: true,
       timeout: 15000,
-      maximumAge: 3000
+      maximumAge: 4000
     };
 
     let receivedRealFix = false;
@@ -1296,8 +1332,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       active = false;
       navigator.geolocation.clearWatch(watchId);
+      lastDriverFirestoreSyncRef.current = null;
     };
-  }, [shellMode, isCockpitDriverOnline, cockpitDriverUid, authenticatedDriverProfile?.uid]);
+  }, [shellMode, isCockpitDriverOnline, isDriverInActiveRide, cockpitDriverUid, authenticatedDriverProfile?.uid]);
 
   // SPA Route Synchronization & History (Back/Forward browser buttons with RBAC Route Guards)
   useEffect(() => {
