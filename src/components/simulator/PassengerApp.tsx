@@ -571,7 +571,7 @@ export const PassengerApp: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. REAL CARTO DARK MATTER MAP OCCUPYING FULL SCREEN (85%+) */}
+      {/* 3. OPENSTREETMAP DARK FILTER MAP OCCUPYING FULL SCREEN (85%+) */}
       <div className="absolute inset-0 z-0">
         <RidingDarkMap
           center={[passengerGpsLocation.lat, passengerGpsLocation.lng]}

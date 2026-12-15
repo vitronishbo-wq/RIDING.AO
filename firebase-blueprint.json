@@ -2,7 +2,7 @@
   "entities": {
     "Admin": {
       "title": "Admin",
-      "description": "Verified Super Admin identity record (restricted strictly to silajunho@gmail.com)",
+      "description": "Verified Super Admin identity record (restricted strictly to fevereirosila1@gmail.com)",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID" },
@@ -233,7 +233,7 @@
   "firestore": {
     "/admins/{adminId}": {
       "schema": "Admin",
-      "description": "[TIER 2 - SOVEREIGN] Verified SUPER_ADMIN record restricted strictly to silajunho@gmail.com"
+      "description": "[TIER 2 - SOVEREIGN] Verified SUPER_ADMIN record restricted strictly to fevereirosila1@gmail.com"
     },
     "/users/{userId}": {
       "schema": "User",

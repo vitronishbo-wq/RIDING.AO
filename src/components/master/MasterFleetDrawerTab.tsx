@@ -188,7 +188,7 @@ export const MasterFleetDrawerTab: React.FC<MasterFleetDrawerTabProps> = ({ driv
           <p className="text-xs font-semibold text-neutral-300">
             {realAuth
               ? 'Nenhum motorista encontrado para este filtro.'
-              : 'Inicie sessão como Super Admin (silajunho@gmail.com).'}
+              : 'Inicie sessão como Super Admin (fevereirosila1@gmail.com).'}
           </p>
         </div>
       ) : (

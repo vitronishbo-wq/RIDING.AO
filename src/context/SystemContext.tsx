@@ -542,7 +542,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     if (resolvedAuthRoleRef.current !== 'SUPER_ADMIN') {
-      return { success: false, message: 'Autentique-se primeiro com a conta Super Admin verificada (silajunho@gmail.com).' };
+      return { success: false, message: 'Autentique-se primeiro com a conta Super Admin verificada (fevereirosila1@gmail.com).' };
     }
 
     // Execute Break-Glass audit confirmation for already-authenticated Super Admin
@@ -778,7 +778,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...PRESET_IDENTITIES[4],
       id: 'dev_founder_root',
       name: 'Super Admin (DEV)',
-      emailMasked: 'silajunho@gmail.com',
+      emailMasked: 'fevereirosila1@gmail.com',
       badgeLabel: 'DEV_ROOT'
     });
 

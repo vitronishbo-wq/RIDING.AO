@@ -1,8 +1,11 @@
 import "dotenv/config";
+import express, { type Request as ExpressRequest, type Response as ExpressResponse } from "express";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import fs from "node:fs";
+import type http from "node:http";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { backendEnv, ESSENTIAL_BACKEND_ENV_KEYS, REMOVED_ENV_PREFIXES } from "./src/config/env.js";
 
 // -----------------------------------------------------------------------------
@@ -219,15 +222,8 @@ function checkRateLimit(clientIp: string): { allowed: boolean; remaining: number
 }
 
 // -----------------------------------------------------------------------------
-// 3. BUN HTTP SERVER WITH CONCURRENCY SEMAPHORES
+// 3. REQUEST HANDLER & NODE.JS EXPRESS SERVER BRIDGE
 // -----------------------------------------------------------------------------
-declare const Bun: {
-  serve: (options: {
-    port: number;
-    hostname: string;
-    fetch: (req: Request) => Promise<Response> | Response;
-  }) => { port: number };
-};
 
 export async function handleServerRequest(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -1682,48 +1678,155 @@ export async function handleServerRequest(req: Request): Promise<Response> {
     }
 }
 
-const server = typeof Bun !== "undefined" && typeof Bun.serve === "function"
-  ? Bun.serve({
-      port: PORT,
-      hostname: "0.0.0.0",
-      fetch: handleServerRequest,
-    })
-  : { port: PORT };
+async function expressToWebRequest(req: ExpressRequest): Promise<Request> {
+  const protoHeader = req.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader) || req.protocol || "http";
+  const host = req.headers.host || `127.0.0.1:${PORT}`;
+  const fullUrl = `${proto}://${host}${req.originalUrl || req.url}`;
 
-console.log(`[${backendEnv.APP_NAME} Server] Running on http://0.0.0.0:${server.port} [Instance: ${INSTANCE_ID}] [Region: ${CLUSTER_REGION}] [Mode: CASH_ONLY]`);
-
-// -----------------------------------------------------------------------------
-// 4. PROCESS-LEVEL GLOBAL ERROR RECOVERY (TRAPS ASYNC REJECTIONS & UNCAUGHT EXCEPTION)
-// -----------------------------------------------------------------------------
-process.on("uncaughtException", (err: Error) => {
-  console.error(`[RIDING Fatal Uncaught Exception] [${new Date().toISOString()}] [Instance: ${INSTANCE_ID}]`, err);
-});
-
-process.on("unhandledRejection", (reason: unknown) => {
-  console.error(`[RIDING Unhandled Promise Rejection] [${new Date().toISOString()}] [Instance: ${INSTANCE_ID}]`, reason);
-});
-
-// -----------------------------------------------------------------------------
-// 5. GRACEFUL SHUTDOWN & CONNECTION DRAINING (RENDER ZERO-DOWNTIME DEPLOYS)
-// -----------------------------------------------------------------------------
-function handleGracefulShutdown(signal: string) {
-  console.log(`[${backendEnv.APP_NAME} Server] Received ${signal}. Starting graceful shutdown & connection draining...`);
-  isDraining = true; // Flips /ready to 503 so Render Load Balancer stops routing new traffic
-
-  const shutdownTimeout = setTimeout(() => {
-    console.warn(`[${backendEnv.APP_NAME} Server] Shutdown timeout reached with ${metrics.activeGlobalRequests} active requests. Forcing exit.`);
-    process.exit(1);
-  }, 10000);
-
-  const checkDrained = setInterval(() => {
-    if (metrics.activeGlobalRequests === 0) {
-      clearInterval(checkDrained);
-      clearTimeout(shutdownTimeout);
-      console.log(`[${backendEnv.APP_NAME} Server] All requests drained successfully. Clean shutdown complete.`);
-      process.exit(0);
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) headers.append(key, v);
+    } else {
+      headers.set(key, value);
     }
-  }, 250);
+  }
+
+  const method = (req.method || "GET").toUpperCase();
+  let body: BodyInit | undefined;
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    if (chunks.length > 0) {
+      body = Buffer.concat(chunks) as unknown as BodyInit;
+    }
+  }
+
+  return new Request(fullUrl, {
+    method,
+    headers,
+    body,
+  });
 }
 
-process.on("SIGTERM", () => handleGracefulShutdown("SIGTERM"));
-process.on("SIGINT", () => handleGracefulShutdown("SIGINT"));
+async function sendWebResponse(webRes: Response, res: ExpressResponse): Promise<void> {
+  res.status(webRes.status);
+  webRes.headers.forEach((value, key) => {
+    if (key.toLowerCase() === "transfer-encoding") return;
+    res.setHeader(key, value);
+  });
+
+  if (!webRes.body) {
+    res.end();
+    return;
+  }
+
+  const arrayBuffer = await webRes.arrayBuffer();
+  res.send(Buffer.from(arrayBuffer));
+}
+
+function isExecutedDirectly(): boolean {
+  try {
+    if (!process.argv[1]) return false;
+    const entryPath = fs.realpathSync(path.resolve(process.argv[1]));
+    const currentPath = fs.realpathSync(fileURLToPath(import.meta.url));
+    return entryPath === currentPath;
+  } catch {
+    return false;
+  }
+}
+
+let activeHttpServer: http.Server | null = null;
+
+async function startNodeServer() {
+  const app = express();
+  app.set("trust proxy", true);
+
+  const bridgeToHandler = async (req: ExpressRequest, res: ExpressResponse) => {
+    try {
+      const webReq = await expressToWebRequest(req);
+      const webRes = await handleServerRequest(webReq);
+      await sendWebResponse(webRes, res);
+    } catch (err) {
+      console.error("[RIDING Express Bridge Error]", err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Internal Server Error" });
+      }
+    }
+  };
+
+  if (backendEnv.NODE_ENV !== "production") {
+    app.all(["/api", "/api/*", "/health", "/ready", backendEnv.HEALTHCHECK_PATH], bridgeToHandler);
+
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== "true",
+        watch: process.env.DISABLE_HMR === "true" ? null : {},
+      },
+      appType: "spa",
+    });
+
+    app.use(vite.middlewares);
+  } else {
+    app.use(bridgeToHandler);
+  }
+
+  activeHttpServer = app.listen(PORT, "0.0.0.0", () => {
+    console.log(
+      `[${backendEnv.APP_NAME} Server] Running on http://0.0.0.0:${PORT} [Instance: ${INSTANCE_ID}] [Region: ${CLUSTER_REGION}] [Mode: CASH_ONLY]`
+    );
+  });
+}
+
+if (isExecutedDirectly()) {
+  startNodeServer().catch((err) => {
+    console.error(`[${backendEnv.APP_NAME} Server] Failed to start:`, err);
+    process.exit(1);
+  });
+
+  // -----------------------------------------------------------------------------
+  // 4. PROCESS-LEVEL GLOBAL ERROR RECOVERY (TRAPS ASYNC REJECTIONS & UNCAUGHT EXCEPTION)
+  // -----------------------------------------------------------------------------
+  process.on("uncaughtException", (err: Error) => {
+    console.error(`[RIDING Fatal Uncaught Exception] [${new Date().toISOString()}] [Instance: ${INSTANCE_ID}]`, err);
+  });
+
+  process.on("unhandledRejection", (reason: unknown) => {
+    console.error(`[RIDING Unhandled Promise Rejection] [${new Date().toISOString()}] [Instance: ${INSTANCE_ID}]`, reason);
+  });
+
+  // -----------------------------------------------------------------------------
+  // 5. GRACEFUL SHUTDOWN & CONNECTION DRAINING (RENDER ZERO-DOWNTIME DEPLOYS)
+  // -----------------------------------------------------------------------------
+  const handleGracefulShutdown = (signal: string) => {
+    console.log(`[${backendEnv.APP_NAME} Server] Received ${signal}. Starting graceful shutdown & connection draining...`);
+    isDraining = true; // Flips /ready to 503 so Render Load Balancer stops routing new traffic
+
+    if (activeHttpServer) {
+      activeHttpServer.close();
+    }
+
+    const shutdownTimeout = setTimeout(() => {
+      console.warn(`[${backendEnv.APP_NAME} Server] Shutdown timeout reached with ${metrics.activeGlobalRequests} active requests. Forcing exit.`);
+      process.exit(1);
+    }, 10000);
+
+    const checkDrained = setInterval(() => {
+      if (metrics.activeGlobalRequests === 0) {
+        clearInterval(checkDrained);
+        clearTimeout(shutdownTimeout);
+        console.log(`[${backendEnv.APP_NAME} Server] All requests drained successfully. Clean shutdown complete.`);
+        process.exit(0);
+      }
+    }, 250);
+  };
+
+  process.on("SIGTERM", () => handleGracefulShutdown("SIGTERM"));
+  process.on("SIGINT", () => handleGracefulShutdown("SIGINT"));
+}

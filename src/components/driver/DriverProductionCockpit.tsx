@@ -323,7 +323,7 @@ export const DriverProductionCockpit: React.FC = () => {
     }
   }, [activeTrip?.status]);
 
-  // Real CartoDB Dark Matter Map Data
+  // OpenStreetMap Dark Filter Map Data
   const driverMapData = useMemo(() => {
     const showTripRoute = Boolean(activeTrip && activeTrip.status !== 'completed');
     const routePoints: [number, number][] =
@@ -537,7 +537,7 @@ export const DriverProductionCockpit: React.FC = () => {
 
   return (
     <div className="relative w-full h-full bg-[#070B11] text-white overflow-hidden select-none flex flex-col">
-      {/* 1. FULL-SCREEN AUTOMOTIVE DARK MAP (CartoDB Dark Matter + OpenStreetMap) */}
+      {/* 1. FULL-SCREEN AUTOMOTIVE DARK MAP (OpenStreetMap + Dark CSS Filter) */}
       <div className="absolute inset-0 z-0">
         <RidingDarkMap
           center={[currentDriver.lat, currentDriver.lng]}

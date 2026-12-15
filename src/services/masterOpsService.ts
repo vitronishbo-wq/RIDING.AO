@@ -4,7 +4,7 @@
  *
  * RIDING.ao — Real-Time Super Admin Operational Service (/master Tabs 1–4)
  * Strictly Zero Mocks: Reads & mutates ONLY real Cloud Firestore records
- * under verified Firebase Auth RBAC (silajunho@gmail.com) with immutable audit logs.
+ * under verified Firebase Auth RBAC (fevereirosila1@gmail.com) with immutable audit logs.
  */
 
 import {
@@ -94,12 +94,12 @@ function assertRealSuperAdminAuth(): { uid: string; email: string } {
   const user = auth.currentUser;
   if (!user || !user.emailVerified || !isSuperAdminEmailAddress(user.email)) {
     throw new Error(
-      'Autenticação real de Super Admin (silajunho@gmail.com) necessária para gravar alterações auditadas no Firestore.'
+      'Autenticação real de Super Admin (fevereirosila1@gmail.com) necessária para gravar alterações auditadas no Firestore.'
     );
   }
   return {
     uid: user.uid,
-    email: (user.email || 'silajunho@gmail.com').trim().toLowerCase()
+    email: (user.email || 'fevereirosila1@gmail.com').trim().toLowerCase()
   };
 }
 

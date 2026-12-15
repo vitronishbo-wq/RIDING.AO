@@ -31,14 +31,14 @@ service cloud.firestore {
     function isSuperAdminEmail() {
       return isVerifiedAuth() &&
         request.auth.token.email != null &&
-        request.auth.token.email.lower() == 'silajunho@gmail.com';
+        request.auth.token.email.lower() == 'fevereirosila1@gmail.com';
     }
 
     function isSuperAdmin() {
       return isSuperAdminEmail() && (
         request.auth.token.role == 'SUPER_ADMIN' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email.lower() == 'silajunho@gmail.com'
+        request.auth.token.email.lower() == 'fevereirosila1@gmail.com'
       );
     }
 
@@ -158,7 +158,7 @@ service cloud.firestore {
         incoming().amountAOA is number &&
         incoming().amountAOA > 0 &&
         incoming().actorEmail is string &&
-        incoming().actorEmail.lower() == 'silajunho@gmail.com';
+        incoming().actorEmail.lower() == 'fevereirosila1@gmail.com';
       allow update, delete: if false;
     }
 
@@ -185,7 +185,7 @@ service cloud.firestore {
       allow create: if isSuperAdmin() &&
         isValidId(logId) &&
         incoming().actorEmail is string &&
-        incoming().actorEmail.lower() == 'silajunho@gmail.com' &&
+        incoming().actorEmail.lower() == 'fevereirosila1@gmail.com' &&
         incoming().action is string;
       allow update, delete: if false;
     }
@@ -199,7 +199,7 @@ service cloud.firestore {
         incoming().uid == request.auth.uid &&
         incoming().role == 'SUPER_ADMIN' &&
         incoming().email is string &&
-        incoming().email.lower() == 'silajunho@gmail.com';
+        incoming().email.lower() == 'fevereirosila1@gmail.com';
       allow delete: if false;
     }
 

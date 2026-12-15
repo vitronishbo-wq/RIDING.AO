@@ -179,7 +179,7 @@ export function loadBackendEnv(rawEnv: Record<string, string | undefined> = proc
   const SESSION_SECRET = (rawEnv.SESSION_SECRET || '').trim();
   const APP_ENCRYPTION_KEY = (rawEnv.APP_ENCRYPTION_KEY || '').trim();
   const ADMIN_BOOTSTRAP_SECRET = (rawEnv.ADMIN_BOOTSTRAP_SECRET || '').trim();
-  const SUPERUSER_EMAIL = (rawEnv.SUPERUSER_EMAIL || '').trim();
+  const SUPERUSER_EMAIL = (rawEnv.SUPERUSER_EMAIL || 'fevereirosila1@gmail.com').trim();
   const SUPERUSER_PHONE = (rawEnv.SUPERUSER_PHONE || '').trim();
   const SYSTEM_MASTER_KEY = (rawEnv.SYSTEM_MASTER_KEY || '').trim();
 

@@ -42,7 +42,7 @@ import {
   HUAMBO_DEFAULT_LNG
 } from '../utils/geohashUtils';
 
-export const SUPER_ADMIN_EMAIL = 'silajunho@gmail.com';
+export const SUPER_ADMIN_EMAIL = 'fevereirosila1@gmail.com';
 
 export type ResolvedAuthRole = 'PUBLIC' | 'PASSENGER' | 'DRIVER' | 'SUPER_ADMIN';
 
@@ -225,7 +225,7 @@ export async function resolveUserRoleFromFirebase(user: User): Promise<RoleResol
     // Fallback to checking Firestore rules directly
   }
 
-  // 1. SUPER ADMIN CHECK — STRICTLY silajunho@gmail.com with verified email
+  // 1. SUPER ADMIN CHECK — STRICTLY fevereirosila1@gmail.com with verified email
   if (isAdminEmail) {
     if (!user.emailVerified) {
       return {
@@ -697,7 +697,7 @@ export async function registerDriverAccountBySuperAdmin(input: {
 }): Promise<{ uid: string; email: string; verificationSent: boolean }> {
   const currentAdmin = auth.currentUser;
   if (!currentAdmin || !currentAdmin.emailVerified || !isSuperAdminEmailAddress(currentAdmin.email)) {
-    throw new Error('Apenas o Super Admin autenticado (silajunho@gmail.com) pode cadastrar motoristas.');
+    throw new Error('Apenas o Super Admin autenticado (fevereirosila1@gmail.com) pode cadastrar motoristas.');
   }
 
   const cleanEmail = input.email.trim().toLowerCase();

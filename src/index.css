@@ -32,3 +32,7 @@
   background: transparent !important;
   border: none !important;
 }
+
+.riding-osm-dark-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
+}

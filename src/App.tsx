@@ -237,7 +237,7 @@ const AppContent: React.FC = () => {
             </main>
           )}
 
-          {/* 3. MODO MASTER/ENTERPRISE: Exclusivo para Super Admin verificado (silajunho@gmail.com) */}
+          {/* 3. MODO MASTER/ENTERPRISE: Exclusivo para Super Admin verificado (fevereirosila1@gmail.com) */}
           {shellMode === 'master_ecosystem' && resolvedAuthRole === 'SUPER_ADMIN' && (
             <Suspense fallback={<ViewFallbackLoader label="Carregando Centro Operacional RIDING.ao..." />}>
               <div className="min-h-screen flex bg-[#141414]">

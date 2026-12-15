@@ -252,7 +252,7 @@ export const MasterLiveRadarTab: React.FC<MasterLiveRadarTabProps> = ({
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
-              Modo DEV sem sessão Firebase Auth de <strong>silajunho@gmail.com</strong>. Leituras e gravações reais no
+              Modo DEV sem sessão Firebase Auth de <strong>fevereirosila1@gmail.com</strong>. Leituras e gravações reais no
               Firestore exigem autenticação verificada de Super Admin.
             </span>
           </div>

@@ -45,7 +45,7 @@ export interface RidingDarkMapProps {
   className?: string;
 }
 
-const CARTO_DARK_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 function escapeHtml(text: string): string {
   return text
@@ -92,10 +92,11 @@ export const RidingDarkMap: React.FC<RidingDarkMapProps> = ({
       attributionControl: true
     });
 
-    L.tileLayer(CARTO_DARK_URL, {
-      subdomains: 'abcd',
+    L.tileLayer(OSM_TILE_URL, {
+      subdomains: 'abc',
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+      className: 'riding-osm-dark-tiles',
+      attribution: '&copy; OpenStreetMap'
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
