@@ -58,8 +58,8 @@ jobs:
       - name: Deploy Hosting and Firestore Rules
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -c . > /tmp/gcp_key.json
-          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_key.json
-          npx firebase-tools deploy --only hosting:riding1,firestore:rules --project riding-a6d15 --non-interactive
+          PROJECT_ID=$(jq -r '.project_id' /tmp/gcp_key.json)
+          GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_key.json npx firebase-tools deploy --only hosting:riding1,firestore:rules --project "$PROJECT_ID" --non-interactive
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           npm_config_yes: "true"
