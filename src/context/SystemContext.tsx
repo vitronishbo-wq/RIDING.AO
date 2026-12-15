@@ -69,11 +69,14 @@ import {
   AuthenticatedDriverProfile,
   AuthenticatedPassengerProfile,
   AuthenticatedRideRecord,
+  DriverOnlinePublicMetadata,
   incrementDriverCompletedTripsInFirestore,
+  incrementPassengerTrustInFirestore,
   registerDriverQuickOnboarding,
   ResolvedAuthRole,
   RoleResolutionResult,
   resolveUserRoleFromFirebase,
+  savePassengerPhoneInFirestore,
   signInPassengerWithGoogle,
   signInUnifiedWithEmailPassword,
   signOutUnifiedSession,
@@ -90,9 +93,11 @@ import {
   FirestoreRideDocument,
   subscribeToDriverAssignedActiveRide,
   subscribeToRideById,
+  subscribeToRidePrivateContact,
   subscribeToSearchingRides,
   updateRealtimeRideDestination
 } from '../services/realtimeRidesService';
+import { formatAngolaE164 } from '../utils/angolaPhone';
 import {
   hasStoredDevAccessSession,
   isDevAccessEnvironment,
@@ -140,6 +145,9 @@ interface SystemContextType {
   resolvedAuthRole: ResolvedAuthRole;
   devBypassActive: boolean;
   passengerProfile: AuthenticatedPassengerProfile | null;
+  passengerPhone: string;
+  savePassengerPhone: (rawPhone: string) => Promise<string>;
+  getGeohashRideCount: (lat: number, lng: number) => number;
   authenticatedDriverProfile: AuthenticatedDriverProfile | null;
   authenticatedDriverRides: AuthenticatedRideRecord[];
   unlockWithDevPin: (pin: string, target?: 'master_ecosystem' | 'driver_view') => boolean;
@@ -309,6 +317,99 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   });
   const ignoredRideIdsRef = useRef<Set<string>>(new Set());
   const assignedDriverRideRef = useRef<FirestoreRideDocument | null>(null);
+  const recordedTrustRidesRef = useRef<Set<string>>(new Set());
+
+  const [passengerPhone, setPassengerPhone] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return formatAngolaE164(window.localStorage.getItem('riding_pax_phone')) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [passengerTrustStats, setPassengerTrustStats] = useState<{
+    completedRidesCount: number;
+    geohashRideCounts: Record<string, number>;
+  }>(() => {
+    const empty = { completedRidesCount: 0, geohashRideCounts: {} };
+    if (typeof window === 'undefined') return empty;
+    try {
+      const raw = window.localStorage.getItem('riding_pax_trust_stats');
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw) as { completedRidesCount?: number; geohashRideCounts?: Record<string, number> };
+      return {
+        completedRidesCount: typeof parsed.completedRidesCount === 'number' ? parsed.completedRidesCount : 0,
+        geohashRideCounts: parsed.geohashRideCounts && typeof parsed.geohashRideCounts === 'object' ? parsed.geohashRideCounts : {}
+      };
+    } catch {
+      return empty;
+    }
+  });
+
+  const savePassengerPhone = async (rawPhone: string): Promise<string> => {
+    const formatted = await savePassengerPhoneInFirestore(
+      resolvedAuthRoleRef.current === 'PASSENGER' && authUser?.uid ? authUser.uid : guestPassengerId,
+      rawPhone
+    );
+    setPassengerPhone(formatted);
+    try {
+      window.localStorage.setItem('riding_pax_phone', formatted);
+    } catch {
+      // Ignore storage failure
+    }
+    setPassengerProfile((prev) => (prev ? { ...prev, phone: formatted } : prev));
+    return formatted;
+  };
+
+  const getGeohashRideCount = (lat: number, lng: number): number => {
+    try {
+      const gh6 = encodeGeohash6(lat, lng, 6);
+      return passengerTrustStats.geohashRideCounts[gh6] || 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const recordCompletedRideTrust = (
+    rideId: string,
+    originLat: number,
+    originLng: number,
+    explicitGeohash6?: string
+  ) => {
+    if (!rideId || recordedTrustRidesRef.current.has(rideId)) return;
+    recordedTrustRidesRef.current.add(rideId);
+
+    let gh6 = explicitGeohash6;
+    if (!gh6 && isValidCoordinate(originLat, originLng)) {
+      try {
+        gh6 = encodeGeohash6(originLat, originLng, 6);
+      } catch {
+        gh6 = undefined;
+      }
+    }
+    if (!gh6) return;
+
+    setPassengerTrustStats((prev) => {
+      const next = {
+        completedRidesCount: prev.completedRidesCount + 1,
+        geohashRideCounts: {
+          ...prev.geohashRideCounts,
+          [gh6]: (prev.geohashRideCounts[gh6] || 0) + 1
+        }
+      };
+      try {
+        window.localStorage.setItem('riding_pax_trust_stats', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+
+    if (authUser?.uid && resolvedAuthRoleRef.current === 'PASSENGER') {
+      void incrementPassengerTrustInFirestore(authUser.uid, gh6);
+    }
+  };
 
   const setActiveTab = (tab: SystemContextType['activeTab']) => {
     setActiveTabState(tab);
@@ -726,8 +827,37 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         uid: resolution.uid,
         name: resolution.name,
         email: resolution.email,
-        photoUrl: resolution.photoUrl
+        photoUrl: resolution.photoUrl,
+        phone: resolution.phone,
+        completedRidesCount: resolution.completedRidesCount,
+        geohashRideCounts: resolution.geohashRideCounts
       });
+      if (resolution.phone) {
+        setPassengerPhone(resolution.phone);
+        try {
+          window.localStorage.setItem('riding_pax_phone', resolution.phone);
+        } catch {
+          // Ignore storage error
+        }
+      }
+      if (resolution.geohashRideCounts || typeof resolution.completedRidesCount === 'number') {
+        setPassengerTrustStats((prev) => {
+          const mergedMap: Record<string, number> = { ...prev.geohashRideCounts };
+          for (const [gh, count] of Object.entries(resolution.geohashRideCounts || {})) {
+            mergedMap[gh] = Math.max(mergedMap[gh] || 0, count);
+          }
+          const next = {
+            completedRidesCount: Math.max(prev.completedRidesCount, resolution.completedRidesCount || 0),
+            geohashRideCounts: mergedMap
+          };
+          try {
+            window.localStorage.setItem('riding_pax_trust_stats', JSON.stringify(next));
+          } catch {
+            // Ignore storage error
+          }
+          return next;
+        });
+      }
       setAuthenticatedDriverProfile(null);
       setAuthenticatedDriverRides([]);
       setPrimaryState('PUBLIC');
@@ -964,7 +1094,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? {
           id: fsRide.driverId,
           name: fsRide.driverName || prev?.driver?.name || 'Motorista RIDING.ao',
-          phone: fsRide.driverPhone || prev?.driver?.phone || '+244 923 000 000',
+          phone: fsRide.driverPhone || prev?.driver?.phone || '',
           photoUrl:
             prev?.driver?.photoUrl ||
             'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
@@ -1020,7 +1150,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       id: fsRide.id,
       passengerId: fsRide.passengerId,
       passengerName: fsRide.passengerName,
-      passengerPhone: fsRide.passengerPhone || '+244 923 100 200',
+      passengerPhone: fsRide.passengerPhone || prev?.passengerPhone || '',
+      trustedPassenger: typeof fsRide.trustedPassenger === 'boolean' ? fsRide.trustedPassenger : prev?.trustedPassenger,
+      originGeohash6: fsRide.originGeohash6 || prev?.originGeohash6,
       origin: originLoc,
       destination: destLoc,
       category: prev?.category || selectedCategory,
@@ -1062,6 +1194,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // PASSENGER & MASTER REAL-TIME LISTENER: Sync active ride document from Cloud Firestore
   const activeTripId = activeTrip?.id;
+  const activeTripStatus = activeTrip?.status;
   useEffect(() => {
     if (!activeTripId || shellMode === 'driver_view') {
       return;
@@ -1073,6 +1206,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setActiveTrip((prev) => (prev?.id === fsRide.id ? null : prev));
         setDriverInviteActive(false);
         return;
+      }
+
+      if (fsRide.status === 'completed') {
+        recordCompletedRideTrust(fsRide.id, fsRide.originLat, fsRide.originLng, fsRide.originGeohash6);
       }
 
       setActiveTrip((prev) => {
@@ -1087,6 +1224,49 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return () => unsubscribe();
   }, [activeTripId, shellMode]);
+
+  // PRIVATE CONTACT LISTENER: Exposed ONLY during active ride statuses (accepted/arrived/in_progress)
+  useEffect(() => {
+    const isContactEligible =
+      Boolean(authUser?.uid) &&
+      Boolean(activeTripId) &&
+      (activeTripStatus === 'driver_en_route' ||
+        activeTripStatus === 'driver_arrived' ||
+        activeTripStatus === 'in_progress');
+
+    if (!isContactEligible || !activeTripId) {
+      if (activeTripStatus === 'completed' || activeTripStatus === 'cancelled') {
+        setActiveTrip((prev) => {
+          if (!prev) return prev;
+          if (!prev.passengerPhone && !prev.driver?.phone) return prev;
+          return {
+            ...prev,
+            passengerPhone: '',
+            driver: prev.driver ? { ...prev.driver, phone: '' } : prev.driver
+          };
+        });
+      }
+      return;
+    }
+
+    const unsubContact = subscribeToRidePrivateContact(activeTripId, (contact) => {
+      setActiveTrip((prev) => {
+        if (!prev || prev.id !== activeTripId) return prev;
+        const nextPaxPhone = contact.passengerPhone ?? prev.passengerPhone;
+        const nextDrvPhone = contact.driverPhone ?? prev.driver?.phone;
+        if (nextPaxPhone === prev.passengerPhone && nextDrvPhone === prev.driver?.phone) {
+          return prev;
+        }
+        return {
+          ...prev,
+          passengerPhone: nextPaxPhone,
+          driver: prev.driver ? { ...prev.driver, phone: nextDrvPhone || '' } : prev.driver
+        };
+      });
+    });
+
+    return () => unsubContact();
+  }, [activeTripId, activeTripStatus, authUser?.uid]);
 
   // DRIVER COCKPIT REAL-TIME LISTENER: Watch `rides` (`status == 'searching'`) + assigned active rides
   const isCockpitDriverOnline =
@@ -1250,6 +1430,23 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const isDriverInActiveRideRef = useRef<boolean>(isDriverInActiveRide);
   isDriverInActiveRideRef.current = isDriverInActiveRide;
+  const authenticatedDriverProfileRef = useRef<AuthenticatedDriverProfile | null>(authenticatedDriverProfile);
+  authenticatedDriverProfileRef.current = authenticatedDriverProfile;
+
+  const buildDriverPublicMeta = (
+    profile?: AuthenticatedDriverProfile | null,
+    overrideStatus?: 'online' | 'offline'
+  ): DriverOnlinePublicMetadata | undefined => {
+    if (!profile) return undefined;
+    return {
+      name: profile.name,
+      status: overrideStatus ?? (profile.status === 'online' ? 'online' : 'offline'),
+      verified: Boolean(profile.verified),
+      vehicleModel: profile.vehicleModel,
+      plateNumber: profile.vehiclePlate,
+      rating: profile.rating
+    };
+  };
 
   useEffect(() => {
     const clearHeartbeat = () => {
@@ -1294,13 +1491,17 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (evaluation.shouldWrite) {
           const geohash = encodeGeohash6(sample.lat, sample.lng, 6);
           lastDriverFirestoreSyncRef.current = { lat: sample.lat, lng: sample.lng, timestamp: now };
-          void updateIsolatedDriverLocation(uid, {
-            lat: sample.lat,
-            lng: sample.lng,
-            geohash,
-            speed: sample.speedKmH,
-            heading: sample.heading
-          });
+          void updateIsolatedDriverLocation(
+            uid,
+            {
+              lat: sample.lat,
+              lng: sample.lng,
+              geohash,
+              speed: sample.speedKmH,
+              heading: sample.heading
+            },
+            buildDriverPublicMeta(authenticatedDriverProfileRef.current, 'online')
+          );
         }
         scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
       }, delayMs);
@@ -1343,13 +1544,17 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         if (forceWrite || evaluation.shouldWrite) {
           lastDriverFirestoreSyncRef.current = { lat, lng, timestamp: now };
-          void updateIsolatedDriverLocation(uid, {
-            lat,
-            lng,
-            geohash,
-            speed: speedKmH,
-            heading: resolvedHeading
-          });
+          void updateIsolatedDriverLocation(
+            uid,
+            {
+              lat,
+              lng,
+              geohash,
+              speed: speedKmH,
+              heading: resolvedHeading
+            },
+            buildDriverPublicMeta(authenticatedDriverProfileRef.current, 'online')
+          );
           scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
         } else if (driverHeartbeatTimerRef.current === null) {
           scheduleSingleHeartbeat(uid, evaluation.nextHeartbeatMs);
@@ -1645,17 +1850,18 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [driverInviteActive, driverInviteCountdown]);
 
     const getEffectivePassengerIdentity = () => {
+      const cleanPhone = formatAngolaE164(passengerPhone || passengerProfile?.phone) || '';
       if (resolvedAuthRoleRef.current === 'PASSENGER' && passengerProfile) {
         return {
           id: passengerProfile.uid,
           name: passengerProfile.name,
-          phone: '+244 923 100 200'
+          phone: cleanPhone
         };
       }
       return {
         id: guestPassengerId,
         name: 'Passageiro RIDING',
-        phone: '+244 923 100 200'
+        phone: cleanPhone
       };
     };
 
@@ -1724,11 +1930,16 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setFinancialIntents([...financialLedgerEngine.getAllIntents()]);
     setFinancialTransactions([...financialLedgerEngine.getAllTransactions()]);
 
+    const originGeohash6 = encodeGeohash6(selectedOrigin.lat, selectedOrigin.lng, 6);
+    const trustedPassenger = (passengerTrustStats.geohashRideCounts[originGeohash6] || 0) >= 5;
+
     const newTrip: ActiveTrip = {
       id: tripId,
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
+      trustedPassenger,
+      originGeohash6,
       origin: selectedOrigin,
       destination: selectedDestination,
       category: selectedCategory,
@@ -1762,6 +1973,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
+      trustedPassenger,
+      originGeohash6,
       originName: selectedOrigin.name,
       destinationName: selectedDestination.name,
       originLat: selectedOrigin.lat,
@@ -1870,17 +2083,14 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setFinancialTransactions([...financialLedgerEngine.getAllTransactions()]);
 
     // Multicaixa Reference generator for Tier 2 or Reference payment
-    const driverPhone = candidates[0]?.driver?.phone || '+244 923 456 789';
-    const phoneClean = driverPhone.replace(/\D/g, '').slice(-4);
     const tripNum = tripId.replace(/\D/g, '').slice(-5) || '10293';
-    const refNum = `${phoneClean}${tripNum}`.padEnd(9, '7');
+    const refNum = `244${tripNum}`.padEnd(9, '7');
 
     const multicaixaRef = {
       entidade: '00123',
       referencia: tx.referenceData?.reference || `${refNum.slice(0, 3)} ${refNum.slice(3, 6)} ${refNum.slice(6, 9)}`,
       valorAOA: officialPriceAOA,
-      driverPhone,
-      driverName: candidates[0]?.driver?.name || 'Manuel Sebastião'
+      driverName: 'A aguardar motorista'
     };
 
     const usesLiveGpsPickup =
@@ -1897,11 +2107,16 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         }
       : plan.pickupLocation;
 
+    const originGeohash6 = encodeGeohash6(effectivePickupLat, effectivePickupLng, 6);
+    const trustedPassenger = (passengerTrustStats.geohashRideCounts[originGeohash6] || 0) >= 5;
+
     const newTrip: ActiveTrip = {
       id: tripId,
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
+      trustedPassenger,
+      originGeohash6,
       origin: effectiveOrigin,
       destination: plan.dropoffLocation,
       category: selectedCategory,
@@ -1939,6 +2154,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       passengerId: paxIdentity.id,
       passengerName: paxIdentity.name,
       passengerPhone: paxIdentity.phone,
+      trustedPassenger,
+      originGeohash6,
       originName: effectiveOrigin.name,
       destinationName: plan.dropoffLocation.name,
       originLat: effectivePickupLat,
@@ -2038,7 +2255,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? {
             id: authenticatedDriverProfile.uid,
             name: authenticatedDriverProfile.name,
-            phone: authenticatedDriverProfile.phone || '+244 923 000 000',
+            phone: authenticatedDriverProfile.phone || '',
             photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
             vehicleModel: authenticatedDriverProfile.vehicleModel || 'Viatura em cadastro',
             vehiclePlate: authenticatedDriverProfile.vehiclePlate || 'Sem matrícula',
@@ -2295,6 +2512,15 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
         : null
     );
+
+    if (shellModeRef.current !== 'driver_view') {
+      recordCompletedRideTrust(
+        activeTrip.id,
+        activeTrip.origin.lat,
+        activeTrip.origin.lng,
+        activeTrip.originGeohash6
+      );
+    }
 
     if (authUser) {
       void advanceRealtimeRideStatus(activeTrip.id, 'completed', {
@@ -2812,7 +3038,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             const lng = pos.coords.longitude;
             const geohash = encodeGeohash(lat, lng, 6);
             setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, lat, lng, geohash } : prev));
-            void updateIsolatedDriverStatus(driverId, nextStatus, { lat, lng, geohash });
+            void updateIsolatedDriverStatus(
+              driverId,
+              nextStatus,
+              { lat, lng, geohash },
+              buildDriverPublicMeta(authenticatedDriverProfile, nextStatus)
+            );
           },
           () => {
             const hasValidNonSeedCoords =
@@ -2823,18 +3054,33 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             const lng = hasValidNonSeedCoords ? authenticatedDriverProfile.lng : HUAMBO_DEFAULT_LNG;
             const geohash = encodeGeohash(lat, lng, 6);
             setAuthenticatedDriverProfile((prev) => (prev ? { ...prev, lat, lng, geohash } : prev));
-            void updateIsolatedDriverStatus(driverId, nextStatus, { lat, lng, geohash });
+            void updateIsolatedDriverStatus(
+              driverId,
+              nextStatus,
+              { lat, lng, geohash },
+              buildDriverPublicMeta(authenticatedDriverProfile, nextStatus)
+            );
           },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
         );
       } else if (nextStatus === 'online') {
-        void updateIsolatedDriverStatus(driverId, nextStatus, {
-          lat: HUAMBO_DEFAULT_LAT,
-          lng: HUAMBO_DEFAULT_LNG,
-          geohash: HUAMBO_DEFAULT_GEOHASH
-        });
+        void updateIsolatedDriverStatus(
+          driverId,
+          nextStatus,
+          {
+            lat: HUAMBO_DEFAULT_LAT,
+            lng: HUAMBO_DEFAULT_LNG,
+            geohash: HUAMBO_DEFAULT_GEOHASH
+          },
+          buildDriverPublicMeta(authenticatedDriverProfile, nextStatus)
+        );
       } else {
-        void updateIsolatedDriverStatus(driverId, nextStatus);
+        void updateIsolatedDriverStatus(
+          driverId,
+          nextStatus,
+          undefined,
+          buildDriverPublicMeta(authenticatedDriverProfile, nextStatus)
+        );
       }
       return;
     }
@@ -2895,6 +3141,9 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         resolvedAuthRole,
         devBypassActive,
         passengerProfile,
+        passengerPhone,
+        savePassengerPhone,
+        getGeohashRideCount,
         authenticatedDriverProfile,
         authenticatedDriverRides,
         unlockWithDevPin,

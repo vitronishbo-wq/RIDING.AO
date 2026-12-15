@@ -24,6 +24,8 @@
         "phoneNumber": { "type": "string", "description": "Angolan MSISDN phone number (+244)" },
         "role": { "type": "string", "enum": ["PASSENGER", "DRIVER", "SUPER_ADMIN"] },
         "emailVerified": { "type": "boolean" },
+        "completedRidesCount": { "type": "number", "description": "Total completed rides by passenger" },
+        "geohashRideCounts": { "type": "object", "description": "Completed ride counts keyed by origin geohash6" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "role"]
@@ -105,10 +107,42 @@
         "durationMins": { "type": "number", "description": "Estimated duration in minutes" },
         "paymentMethod": { "type": "string", "enum": ["MULTICAIXA_EXPRESS", "MULTICAIXA_REFERENCE", "CASH", "WALLET"] },
         "status": { "type": "string", "enum": ["searching", "accepted", "arrived", "in_progress", "completed", "cancelled"] },
+        "originGeohash6": { "type": "string", "description": "Origin geohash6 for Habitual passenger trust" },
+        "trustedPassenger": { "type": "boolean", "description": "True when passenger has >= 5 completed rides in same geohash6" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "passengerId", "originName", "destinationName", "originLat", "originLng", "destinationLat", "destinationLng", "estimatedPriceAOA", "status", "createdAt"]
+    },
+    "DriverOnlineProjection": {
+      "title": "DriverOnlineProjection",
+      "description": "Public non-PII driver radar projection in drivers_online/{driverId}",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "geohash": { "type": "string" },
+        "status": { "type": "string", "enum": ["online", "offline", "arriving", "in_trip"] },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "verified": { "type": "boolean" },
+        "vehicleModel": { "type": "string" },
+        "plateNumber": { "type": "string" }
+      },
+      "required": ["uid", "lat", "lng", "geohash", "status", "updatedAt"]
+    },
+    "RidePrivateContact": {
+      "title": "RidePrivateContact",
+      "description": "Protected phone exchange isolated to active ride participants",
+      "type": "object",
+      "properties": {
+        "passengerId": { "type": "string" },
+        "passengerPhone": { "type": "string" },
+        "driverId": { "type": "string" },
+        "driverPhone": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
     },
     "PaymentTransaction": {
       "title": "PaymentTransaction",
@@ -247,9 +281,17 @@
       "schema": "DriverWallet",
       "description": "[TIER 1 - TRANSACTIONAL] Isolated driver wallet balances (Zero-Client-Update)"
     },
+    "/drivers_online/{driverId}": {
+      "schema": "DriverOnlineProjection",
+      "description": "[TIER 3 - AUTHENTICATED PUBLIC] Non-PII public driver projection for geoRadar"
+    },
     "/rides/{rideId}": {
       "schema": "Ride",
       "description": "[TIER 2 - OPERATIONAL] Stores active and historic ride states scoped by passengerId/driverId"
+    },
+    "/rides/{rideId}/private_contact/{contactId}": {
+      "schema": "RidePrivateContact",
+      "description": "[TIER 2 - ISOLATED PII] Active-ride-only phone numbers for passenger and driver"
     },
     "/live_shares/{shareId}": {
       "schema": "LiveShare",

@@ -397,7 +397,9 @@ export interface ActiveTrip {
   id: string;
   passengerId: string;
   passengerName: string;
-  passengerPhone: string;
+  passengerPhone?: string;
+  trustedPassenger?: boolean;
+  originGeohash6?: string;
   driverId?: string;
   driver?: DriverState;
   origin: LuandaLocation;
@@ -413,7 +415,7 @@ export interface ActiveTrip {
     entidade: string;
     referencia: string;
     valorAOA: number;
-    driverPhone: string;
+    driverPhone?: string;
     driverName: string;
   };
   paymentStatus: 'pending' | 'paid';

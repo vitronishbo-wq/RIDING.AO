@@ -25,12 +25,14 @@ import { DriverVoiceRecorderPill } from './DriverVoiceRecorderPill';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Check,
   CheckCircle2,
   FileCheck2,
   LogOut,
   Mail,
   MapPin,
+  MessageCircle,
   Navigation,
   Phone,
   Power,
@@ -45,6 +47,7 @@ import {
   WifiOff,
   X
 } from 'lucide-react';
+import { buildNativeContactLinks, isValidAngolaPhone } from '../../utils/angolaPhone';
 
 interface CompletedCashReceipt {
   amountAOA: number;
@@ -431,8 +434,8 @@ export const DriverProductionCockpit: React.FC = () => {
       setStep4Error('Anexe os 3 documentos: Livrete, BI e Carta de Condução.');
       return;
     }
-    if (confirmPhoneInput.replace(/\D/g, '').length < 9) {
-      setStep4Error('Confirme um número de telemóvel válido.');
+    if (!isValidAngolaPhone(confirmPhoneInput)) {
+      setStep4Error('Confirme um telemóvel angolano válido (+244 9XX XXX XXX).');
       return;
     }
 
@@ -907,7 +910,15 @@ export const DriverProductionCockpit: React.FC = () => {
           <div className="bg-[#0D131D] border-2 border-[#FFC107] rounded-3xl p-4 space-y-3.5 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-xs text-amber-300 font-semibold">Nova corrida</div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-amber-300 font-semibold">Nova corrida</span>
+                  {activeTrip.trustedPassenger && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                      <Award className="w-3 h-3 text-[#FFC107]" />
+                      Habitual
+                    </span>
+                  )}
+                </div>
                 <div className="font-mono tabular-nums font-black text-3xl text-[#FFC107] leading-tight">
                   {formatAOA(Math.round(activeTrip.priceAOA * 0.85))}
                 </div>
@@ -975,20 +986,48 @@ export const DriverProductionCockpit: React.FC = () => {
                       ? `À espera de ${activeTrip.passengerName}`
                       : `Destino: ${activeTrip.destination.name}`}
                   </span>
+                  {activeTrip.trustedPassenger && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 shrink-0">
+                      <Award className="w-2.5 h-2.5 text-[#FFC107]" />
+                      Habitual
+                    </span>
+                  )}
                 </div>
                 <div className="font-mono tabular-nums font-bold text-lg text-[#FFC107] mt-0.5">
                   {formatAOA(activeTrip.priceAOA)}
                 </div>
               </div>
 
-              {/* 1-Tap Phone Call Button */}
-              <a
-                href={`tel:${activeTrip.passengerPhone}`}
-                aria-label="Ligar para o passageiro"
-                className="w-12 h-12 rounded-2xl bg-[#005A2B] hover:bg-[#047038] border border-emerald-400/40 flex items-center justify-center text-white shrink-0 transition-colors"
-              >
-                <Phone className="w-5 h-5 text-[#FFC107]" />
-              </a>
+              {/* 1-Tap WhatsApp + GSM Contact Buttons (private_contact during active ride only) */}
+              {(() => {
+                const paxContactLinks = buildNativeContactLinks(
+                  activeTrip.passengerPhone,
+                  `Olá ${activeTrip.passengerName}, sou o seu motorista RIDING.ao a caminho de ${activeTrip.origin.name}.`
+                );
+                if (!paxContactLinks) return null;
+                return (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <a
+                      href={paxContactLinks.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="WhatsApp do passageiro"
+                      title="WhatsApp"
+                      className="w-12 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/40 flex items-center justify-center text-white shrink-0 transition-colors"
+                    >
+                      <MessageCircle className="w-5 h-5" />
+                    </a>
+                    <a
+                      href={paxContactLinks.telHref}
+                      aria-label="Ligar para o passageiro"
+                      title="Ligar"
+                      className="w-12 h-12 rounded-2xl bg-[#005A2B] hover:bg-[#047038] border border-emerald-400/40 flex items-center justify-center text-white shrink-0 transition-colors"
+                    >
+                      <Phone className="w-5 h-5 text-[#FFC107]" />
+                    </a>
+                  </div>
+                );
+              })()}
             </div>
 
             {activeTrip.status === 'driver_en_route' && (

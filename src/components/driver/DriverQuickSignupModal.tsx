@@ -9,6 +9,7 @@
 import React, { useState } from 'react';
 import { useSystem } from '../../context/SystemContext';
 import { ArrowRight, Car, Eye, EyeOff, Lock, Mail, Phone, User, X } from 'lucide-react';
+import { isValidAngolaPhone } from '../../utils/angolaPhone';
 
 export const DriverQuickSignupModal: React.FC = () => {
   const {
@@ -40,8 +41,8 @@ export const DriverQuickSignupModal: React.FC = () => {
       setErrorMsg('Introduza o seu nome completo.');
       return;
     }
-    if (cleanPhone.replace(/\D/g, '').length < 9) {
-      setErrorMsg('Introduza um número de telemóvel válido.');
+    if (!isValidAngolaPhone(cleanPhone)) {
+      setErrorMsg('Introduza um telemóvel angolano válido (+244 9XX XXX XXX).');
       return;
     }
     if (!cleanEmail || !cleanEmail.includes('@')) {

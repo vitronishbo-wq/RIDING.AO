@@ -145,6 +145,14 @@
       "collectionGroup": "drivers_online",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "geohash", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "drivers_online",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "geohash", "order": "ASCENDING" },
         { "fieldPath": "lastSeen", "order": "DESCENDING" }
       ]

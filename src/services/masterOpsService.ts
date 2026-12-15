@@ -10,6 +10,7 @@
 import {
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -18,7 +19,12 @@ import {
   updateDoc
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import { AuthenticatedDriverProfile, DriverDocUrls, isSuperAdminEmailAddress } from './authService';
+import {
+  AuthenticatedDriverProfile,
+  DriverDocUrls,
+  isSuperAdminEmailAddress,
+  mirrorDriverOnlineProjection
+} from './authService';
 import { FirestoreRideDocument, FirestoreRideStatus } from './realtimeRidesService';
 import { publishLiveTripShare } from './onboardingMediaService';
 import {
@@ -26,6 +32,7 @@ import {
   HUAMBO_DEFAULT_LAT,
   HUAMBO_DEFAULT_LNG
 } from '../utils/geohashUtils';
+import { formatAngolaE164, isValidAngolaPhone } from '../utils/angolaPhone';
 
 export interface OpsDriverRecord extends AuthenticatedDriverProfile {
   commissionDebtAOA: number;
@@ -372,9 +379,18 @@ export async function auditApproveDriver(driverUid: string, driverName: string):
   const actor = assertRealSuperAdminAuth();
   const nowIso = new Date().toISOString();
 
+  const driverSnap = await getDoc(doc(db, 'drivers', driverUid));
+  const driverData = driverSnap.exists() ? driverSnap.data() : null;
+  const formattedPhone = formatAngolaE164(driverData?.phone);
+  if (!driverSnap.exists() || !formattedPhone || !isValidAngolaPhone(formattedPhone)) {
+    throw new Error('Telemóvel angolano válido (+244 9XX XXX XXX) obrigatório antes da aprovação.');
+  }
+
   try {
     await updateDoc(doc(db, 'drivers', driverUid), {
       verified: true,
+      phone: formattedPhone,
+      phoneConfirmed: true,
       accountStatus: 'active',
       onboardingStep: 4,
       correctionNote: '',
@@ -383,6 +399,19 @@ export async function auditApproveDriver(driverUid: string, driverName: string):
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `drivers/${driverUid}`);
   }
+
+  await mirrorDriverOnlineProjection(driverUid, {
+    lat: typeof driverData?.lat === 'number' ? driverData.lat : HUAMBO_DEFAULT_LAT,
+    lng: typeof driverData?.lng === 'number' ? driverData.lng : HUAMBO_DEFAULT_LNG,
+    geohash: String(driverData?.geohash || HUAMBO_DEFAULT_GEOHASH),
+    status: driverData?.status === 'online' ? 'online' : 'offline',
+    name: String(driverData?.name || driverName),
+    verified: true,
+    vehicleModel: String(driverData?.vehicleModel || ''),
+    plateNumber: String(driverData?.plateNumber || driverData?.vehiclePlate || ''),
+    rating: typeof driverData?.rating === 'number' ? driverData.rating : 5.0,
+    updatedAt: nowIso
+  });
 
   await writeAuditLog({
     actor,
@@ -416,6 +445,10 @@ export async function auditRequestDriverCorrection(
       correctionNote: cleanNote,
       updatedAt: nowIso
     });
+    await updateDoc(doc(db, 'drivers_online', driverUid), {
+      verified: false,
+      updatedAt: nowIso
+    }).catch(() => {});
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `drivers/${driverUid}`);
   }
@@ -451,6 +484,12 @@ export async function auditSetDriverAccountStatus(
 
   try {
     await updateDoc(doc(db, 'drivers', driverUid), updatePayload);
+    if (nextAccountStatus === 'suspended') {
+      await updateDoc(doc(db, 'drivers_online', driverUid), {
+        status: 'offline',
+        updatedAt: nowIso
+      }).catch(() => {});
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `drivers/${driverUid}`);
   }

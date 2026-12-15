@@ -27,6 +27,12 @@ import {
   isWithin9CellGeohash6,
   resolveGpsTrackingMode
 } from '../shared/geoRadar.js';
+import {
+  buildNativeContactLinks,
+  formatAngolaE164,
+  isValidAngolaPhone,
+  normalizeAngolaPhone
+} from '../utils/angolaPhone.js';
 
 function testGeohash6AndBoundaries() {
   // 1. Coordinate validation
@@ -253,7 +259,37 @@ function testMutuallyExclusiveGpsStateMachine() {
   );
 }
 
+function testAngolaPhoneAndTrustThreshold() {
+  // Angola phone normalization (2449XXXXXXXX)
+  assert.equal(normalizeAngolaPhone('923456789'), '244923456789');
+  assert.equal(normalizeAngolaPhone('+244 923 456 789'), '244923456789');
+  assert.equal(normalizeAngolaPhone('00244 912 000 111'), '244912000111');
+  assert.equal(formatAngolaE164('923 456 789'), '+244923456789');
+  assert.equal(isValidAngolaPhone('923456789'), true);
+  assert.equal(isValidAngolaPhone('823456789'), false);
+  assert.equal(isValidAngolaPhone('92345678'), false);
+  assert.equal(normalizeAngolaPhone(''), null);
+
+  const links = buildNativeContactLinks('923 456 789', 'Olá RIDING');
+  assert.ok(links !== null);
+  assert.equal(links.digits244, '244923456789');
+  assert.equal(links.e164, '+244923456789');
+  assert.equal(links.telHref, 'tel:+244923456789');
+  assert.ok(links.whatsappHref.startsWith('https://wa.me/244923456789?text='));
+  assert.equal(buildNativeContactLinks('12345'), null);
+
+  // Passenger Trust ("Habitual"): >= 5 completed rides in same originGeohash6
+  const ghHuambo = encodeGeohash6(-12.7761, 15.7392, 6);
+  const ghLuanda = encodeGeohash6(-8.8383, 13.2344, 6);
+  const geohashCounts: Record<string, number> = { [ghHuambo]: 4, [ghLuanda]: 1 };
+  assert.equal((geohashCounts[ghHuambo] || 0) >= 5, false);
+  geohashCounts[ghHuambo] += 1;
+  assert.equal((geohashCounts[ghHuambo] || 0) >= 5, true);
+  assert.equal((geohashCounts[ghLuanda] || 0) >= 5, false);
+}
+
 testGeohash6AndBoundaries();
 testHaversineDistances();
 testPresenceTtlAndRadiusFilter();
 testMutuallyExclusiveGpsStateMachine();
+testAngolaPhoneAndTrustThreshold();

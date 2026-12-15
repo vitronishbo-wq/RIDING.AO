@@ -3,6 +3,7 @@ import { useSystem } from '../../context/SystemContext';
 import { DeviceViewportWrapper } from '../shell/DeviceViewportWrapper';
 import { formatAOA } from '../../utils/geohashUtils';
 import { getAdaptiveGpsInterval } from '../../utils/adaptiveGps';
+import { buildNativeContactLinks } from '../../utils/angolaPhone';
 import {
   Power,
   Navigation,
@@ -21,7 +22,9 @@ import {
   Wifi,
   ShieldCheck,
   Database,
-  Lock
+  Lock,
+  Award,
+  MessageCircle
 } from 'lucide-react';
 
 export const DriverApp: React.FC = () => {
@@ -203,21 +206,46 @@ export const DriverApp: React.FC = () => {
             </div>
 
             {/* Passenger info */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="text-[10px] text-neutral-400">Passageiro:</div>
-                <div className="font-bold text-xs text-white">{activeTrip.passengerName}</div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-xs text-white">{activeTrip.passengerName}</span>
+                  {activeTrip.trustedPassenger && (
+                    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                      <Award className="w-2.5 h-2.5 text-[#FFC107]" />
+                      Habitual
+                    </span>
+                  )}
+                </div>
                 {activeTrip.entityName && (
                   <div className="text-[10px] text-amber-300">Recolha: {activeTrip.entityName}</div>
                 )}
               </div>
-              <a
-                href={`tel:${activeTrip.passengerPhone}`}
-                className="flex items-center gap-1 bg-neutral-700 px-2.5 py-1.5 rounded-xl text-[10px] font-semibold text-white hover:bg-neutral-600"
-              >
-                <Phone className="w-3 h-3 text-[#FFC107]" />
-                <span>Ligar</span>
-              </a>
+              {(() => {
+                const links = buildNativeContactLinks(activeTrip.passengerPhone);
+                if (!links) return null;
+                return (
+                  <div className="flex items-center gap-1">
+                    <a
+                      href={links.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 bg-emerald-600 px-2 py-1.5 rounded-xl text-[10px] font-semibold text-white hover:bg-emerald-500"
+                    >
+                      <MessageCircle className="w-3 h-3" />
+                      <span>WA</span>
+                    </a>
+                    <a
+                      href={links.telHref}
+                      className="flex items-center gap-1 bg-neutral-700 px-2.5 py-1.5 rounded-xl text-[10px] font-semibold text-white hover:bg-neutral-600"
+                    >
+                      <Phone className="w-3 h-3 text-[#FFC107]" />
+                      <span>Ligar</span>
+                    </a>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* DESTINO VIVO SYNCHRONIZATION ALERT */}

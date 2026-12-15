@@ -360,11 +360,31 @@ service cloud.firestore {
     }
 
     match /drivers_online/{driverId} {
-      allow get: if isSuperAdmin() || isVerifiedOwner(driverId);
-      allow list: if isSuperAdmin();
-      allow update, create: if isVerifiedOwner(driverId) &&
-        !incoming().keys().hasAny(['walletBalanceAOA', 'rating', 'completedTrips']);
-      allow delete: if isVerifiedOwner(driverId) || isSuperAdmin();
+      allow get: if isValidId(driverId) && isAuthenticated();
+      allow list: if isAuthenticated();
+      allow create, update: if isValidId(driverId) && (
+        isSuperAdmin() ||
+        (
+          isAuthenticated() &&
+          request.auth.uid == driverId &&
+          incoming().uid == driverId &&
+          incoming().keys().hasAll(['uid', 'lat', 'lng', 'geohash', 'status', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'uid', 'name', 'lat', 'lng', 'geohash', 'status', 'updatedAt',
+            'verified', 'vehicleModel', 'plateNumber', 'rating'
+          ]) &&
+          !incoming().keys().hasAny([
+            'phone', 'email', 'licenseNumber', 'address', 'docUrls',
+            'walletBalanceAOA', 'commissionRate', 'isAdmin', 'isSuperAdmin'
+          ]) &&
+          (
+            !incoming().keys().hasAny(['verified']) ||
+            incoming().verified == false ||
+            get(/databases/$(database)/documents/drivers/$(driverId)).data.verified == true
+          )
+        )
+      );
+      allow delete: if isValidId(driverId) && (isSuperAdmin() || (isAuthenticated() && request.auth.uid == driverId));
     }
 
     match /trip_requests/{requestId} {
@@ -402,7 +422,12 @@ service cloud.firestore {
         d.estimatedPriceAOA is number && d.estimatedPriceAOA >= 500 &&
         (d.status == 'searching' || d.status == 'REQUESTED' || d.status == 'SEARCHING') &&
         d.createdAt is string && d.createdAt.size() <= 64 &&
-        !d.keys().hasAny(['driverShareAOA', 'platformCommissionAOA', 'payoutStatus', 'paymentStatus', 'isAdmin', 'isMaster']);
+        (!d.keys().hasAny(['trustedPassenger']) || d.trustedPassenger is bool) &&
+        (!d.keys().hasAny(['originGeohash6']) || (d.originGeohash6 is string && d.originGeohash6.size() <= 12)) &&
+        !d.keys().hasAny([
+          'passengerPhone', 'driverPhone', 'driverShareAOA', 'platformCommissionAOA',
+          'payoutStatus', 'paymentStatus', 'isAdmin', 'isMaster'
+        ]);
     }
 
     match /rides/{rideId} {
@@ -435,7 +460,7 @@ service cloud.firestore {
           incoming().passengerId == existing().passengerId &&
           incoming().estimatedPriceAOA == existing().estimatedPriceAOA &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'driverId', 'driverName', 'driverPhone',
+            'status', 'driverId', 'driverName',
             'driverVehicleModel', 'driverPlate', 'driverVerified',
             'driverVoiceUrl', 'driverLat', 'driverLng', 'acceptedAt', 'updatedAt'
           ])
@@ -479,6 +504,41 @@ service cloud.firestore {
         )
       );
       allow delete: if isSuperAdmin();
+
+      match /private_contact/{contactDocId} {
+        allow get: if isValidId(rideId) && contactDocId == 'participants' && (
+          isSuperAdmin() ||
+          (
+            isAuthenticated() &&
+            get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
+            (
+              get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid ||
+              get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid
+            )
+          )
+        );
+        allow list: if false;
+        allow create, update: if isValidId(rideId) && contactDocId == 'participants' && (
+          isSuperAdmin() ||
+          (
+            isAuthenticated() &&
+            incoming().keys().hasOnly(['passengerId', 'passengerPhone', 'driverId', 'driverPhone', 'updatedAt']) &&
+            (
+              (
+                get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid &&
+                get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['searching', 'accepted', 'arrived', 'in_progress'] &&
+                (!incoming().keys().hasAny(['driverPhone']) || (resource != null && incoming().driverPhone == resource.data.driverPhone))
+              ) ||
+              (
+                get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid &&
+                get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'arrived', 'in_progress'] &&
+                (!incoming().keys().hasAny(['passengerPhone']) || (resource != null && incoming().passengerPhone == resource.data.passengerPhone))
+              )
+            )
+          )
+        );
+        allow delete: if isSuperAdmin();
+      }
     }
 
     match /active_trips/{tripId} {

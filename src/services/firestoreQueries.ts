@@ -160,15 +160,32 @@ export function listenToRideDispatchQueue(
 // 2. DRIVERS QUERIES (Indexed by Status + Geohash / Rating)
 // -----------------------------------------------------------------------------
 
+export interface NearbyOnlineDriverProjection {
+  id: string;
+  uid: string;
+  name: string;
+  lat: number;
+  lng: number;
+  geohash: string;
+  geohash6: string;
+  status: string;
+  updatedAt?: string | number;
+  verified: boolean;
+  vehicleModel: string;
+  plateNumber: string;
+  rating?: number;
+  distanceMeters: number;
+}
+
 /**
- * Query nearby online drivers using Geohash prefix range
+ * Query nearby online drivers using Geohash prefix range over public `drivers_online`
  * Strategic Tier: TIER_1_NEAR_REALTIME (5s TTL, invalidated when drivers change state)
  */
 export async function getNearbyOnlineDrivers(
   geohashPrefix: string,
   maxDrivers = 20
 ) {
-  const cacheKey = `drivers:nearby:${geohashPrefix}:${maxDrivers}`;
+  const cacheKey = `drivers_online:nearby:${geohashPrefix}:${maxDrivers}`;
   return strategicCache.execute(
     cacheKey,
     CacheTier.TIER_1_NEAR_REALTIME,
@@ -176,7 +193,7 @@ export async function getNearbyOnlineDrivers(
       try {
         const geohashEnd = geohashPrefix + '\uf8ff';
         const q = query(
-          collection(db, 'drivers'),
+          collection(db, 'drivers_online'),
           where('status', '==', 'online'),
           where('geohash', '>=', geohashPrefix),
           where('geohash', '<=', geohashEnd),
@@ -190,10 +207,16 @@ export async function getNearbyOnlineDrivers(
             const data = d.data() as Record<string, unknown>;
             return {
               id: d.id,
-              ...data,
+              uid: typeof data.uid === 'string' ? data.uid : d.id,
+              name: typeof data.name === 'string' ? data.name : 'Motorista RIDING',
+              lat: typeof data.lat === 'number' ? data.lat : NaN,
+              lng: typeof data.lng === 'number' ? data.lng : NaN,
+              geohash: typeof data.geohash === 'string' ? data.geohash : '',
               status: typeof data.status === 'string' ? data.status : undefined,
-              isOnline: typeof data.isOnline === 'boolean' ? data.isOnline : undefined,
-              accountStatus: typeof data.accountStatus === 'string' ? data.accountStatus : undefined,
+              verified: Boolean(data.verified),
+              vehicleModel: typeof data.vehicleModel === 'string' ? data.vehicleModel : 'Viatura RIDING',
+              plateNumber: typeof data.plateNumber === 'string' ? data.plateNumber : '',
+              rating: typeof data.rating === 'number' ? data.rating : undefined,
               updatedAt: data.updatedAt as string | number | undefined
             };
           })
@@ -201,8 +224,6 @@ export async function getNearbyOnlineDrivers(
             isDriverPresentWithinTtl(
               {
                 status: d.status,
-                isOnline: d.isOnline,
-                accountStatus: d.accountStatus,
                 updatedAt: d.updatedAt
               },
               now,
@@ -210,7 +231,7 @@ export async function getNearbyOnlineDrivers(
             )
           );
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'drivers/nearby');
+        handleFirestoreError(err, OperationType.LIST, 'drivers_online/nearby');
       }
     },
     5000
@@ -218,23 +239,23 @@ export async function getNearbyOnlineDrivers(
 }
 
 /**
- * 9-Cell Geohash6 + Haversine + 120s TTL driver radar query
+ * 9-Cell Geohash6 + Haversine + 120s TTL driver radar query over public `drivers_online`
  */
 export async function getNearbyDriversByCoordinates(
   originLat: number,
   originLng: number,
-  radiusMeters = 3000,
+  radiusMeters = 5000,
   maxDrivers = 20
-) {
+): Promise<NearbyOnlineDriverProjection[]> {
   const cells9 = getGeohash9Cells(originLat, originLng, 6);
-  const cacheKey = `drivers:radar9:${cells9[0]}:${radiusMeters}:${maxDrivers}`;
-  return strategicCache.execute(
+  const cacheKey = `drivers_online:radar9:${cells9[0]}:${radiusMeters}:${maxDrivers}`;
+  const result = await strategicCache.execute(
     cacheKey,
     CacheTier.TIER_1_NEAR_REALTIME,
     async () => {
       try {
         const q = query(
-          collection(db, 'drivers'),
+          collection(db, 'drivers_online'),
           where('status', '==', 'online'),
           where('geohash', 'in', cells9),
           limit(maxDrivers)
@@ -245,13 +266,16 @@ export async function getNearbyDriversByCoordinates(
           const data = d.data() as Record<string, unknown>;
           return {
             id: d.id,
-            ...data,
+            uid: typeof data.uid === 'string' ? data.uid : d.id,
+            name: typeof data.name === 'string' ? data.name : 'Motorista RIDING',
             lat: typeof data.lat === 'number' ? data.lat : NaN,
             lng: typeof data.lng === 'number' ? data.lng : NaN,
-            geohash: typeof data.geohash === 'string' ? data.geohash : undefined,
-            status: typeof data.status === 'string' ? data.status : undefined,
-            isOnline: typeof data.isOnline === 'boolean' ? data.isOnline : undefined,
-            accountStatus: typeof data.accountStatus === 'string' ? data.accountStatus : undefined,
+            geohash: typeof data.geohash === 'string' ? data.geohash : '',
+            status: typeof data.status === 'string' ? data.status : 'offline',
+            verified: Boolean(data.verified),
+            vehicleModel: typeof data.vehicleModel === 'string' ? data.vehicleModel : 'Viatura RIDING',
+            plateNumber: typeof data.plateNumber === 'string' ? data.plateNumber : '',
+            rating: typeof data.rating === 'number' ? data.rating : undefined,
             updatedAt: data.updatedAt as string | number | undefined
           };
         });
@@ -262,11 +286,13 @@ export async function getNearbyDriversByCoordinates(
           ttlMs: DRIVER_PRESENCE_TTL_MS
         });
       } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, 'drivers/radar9');
+        handleFirestoreError(err, OperationType.LIST, 'drivers_online/radar9');
+        return [];
       }
     },
     5000
   );
+  return Array.isArray(result) ? result : [];
 }
 
 /**

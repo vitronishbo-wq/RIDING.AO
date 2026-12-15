@@ -22,6 +22,7 @@ import {
   collection,
   doc,
   getDoc,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -41,6 +42,7 @@ import {
   HUAMBO_DEFAULT_LAT,
   HUAMBO_DEFAULT_LNG
 } from '../utils/geohashUtils';
+import { formatAngolaE164, isValidAngolaPhone } from '../utils/angolaPhone';
 
 export const SUPER_ADMIN_EMAIL = 'fevereirosila1@gmail.com';
 
@@ -51,6 +53,9 @@ export interface AuthenticatedPassengerProfile {
   name: string;
   email: string;
   photoUrl?: string;
+  phone?: string;
+  completedRidesCount?: number;
+  geohashRideCounts?: Record<string, number>;
 }
 
 export interface DriverDocUrls {
@@ -115,6 +120,9 @@ export type RoleResolutionResult =
       email: string;
       name: string;
       photoUrl?: string;
+      phone?: string;
+      completedRidesCount?: number;
+      geohashRideCounts?: Record<string, number>;
     }
   | {
       status: 'NEEDS_EMAIL_VERIFICATION';
@@ -316,6 +324,18 @@ export async function resolveUserRoleFromFirebase(user: User): Promise<RoleResol
       const photoUrl = typeof (userDocData?.photoUrl || user.photoURL) === 'string'
         ? String(userDocData?.photoUrl || user.photoURL)
         : undefined;
+      const phone = formatAngolaE164(userDocData?.phone || userDocData?.phoneNumber) || undefined;
+      const completedRidesCount =
+        typeof userDocData?.completedRidesCount === 'number' ? userDocData.completedRidesCount : 0;
+      const rawGeohashCounts = userDocData?.geohashRideCounts;
+      const geohashRideCounts: Record<string, number> = {};
+      if (rawGeohashCounts && typeof rawGeohashCounts === 'object') {
+        for (const [gh, count] of Object.entries(rawGeohashCounts as Record<string, unknown>)) {
+          if (typeof count === 'number' && Number.isFinite(count) && count >= 0) {
+            geohashRideCounts[gh] = count;
+          }
+        }
+      }
 
       if (!userDocData && user.emailVerified) {
         try {
@@ -344,7 +364,10 @@ export async function resolveUserRoleFromFirebase(user: User): Promise<RoleResol
         uid: user.uid,
         email,
         name: passengerName,
-        ...(photoUrl ? { photoUrl } : {})
+        ...(photoUrl ? { photoUrl } : {}),
+        ...(phone ? { phone } : {}),
+        completedRidesCount,
+        geohashRideCounts
       };
     }
 
@@ -418,6 +441,10 @@ export async function registerDriverQuickOnboarding(input: {
   if (isSuperAdminEmailAddress(cleanEmail)) {
     throw new Error('Este e-mail é reservado ao Super Admin.');
   }
+  const formattedPhone = formatAngolaE164(input.phone);
+  if (!formattedPhone) {
+    throw new Error('Introduza um telemóvel angolano válido (+244 9XX XXX XXX).');
+  }
 
   let user: User;
   try {
@@ -436,7 +463,7 @@ export async function registerDriverQuickOnboarding(input: {
       id: user.uid,
       name: input.name.trim(),
       email: cleanEmail,
-      phone: input.phone.trim(),
+      phone: formattedPhone,
       vehicleModel: '',
       plateNumber: '',
       licenseNumber: '',
@@ -462,7 +489,7 @@ export async function registerDriverQuickOnboarding(input: {
       id: user.uid,
       name: input.name.trim(),
       email: cleanEmail,
-      phoneNumber: input.phone.trim(),
+      phoneNumber: formattedPhone,
       role: 'DRIVER',
       emailVerified: false,
       createdAt: nowIso
@@ -528,6 +555,7 @@ export async function completeDriverBasicProfile(
     throw new Error('Confirme primeiro o e-mail antes de atualizar o cadastro.');
   }
 
+  const nowIso = new Date().toISOString();
   try {
     await updateDoc(doc(db, 'drivers', uid), {
       vehicleModel: input.vehicleModel.trim(),
@@ -536,8 +564,13 @@ export async function completeDriverBasicProfile(
       address: input.address.trim(),
       ...(input.welcomeAudioUrl ? { welcomeAudioUrl: input.welcomeAudioUrl } : {}),
       onboardingStep: 3,
-      updatedAt: new Date().toISOString()
+      updatedAt: nowIso
     });
+    await updateDoc(doc(db, 'drivers_online', uid), {
+      vehicleModel: input.vehicleModel.trim(),
+      plateNumber: input.plateNumber.trim().toUpperCase(),
+      updatedAt: nowIso
+    }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `drivers/${uid}`);
   }
@@ -557,10 +590,14 @@ export async function submitDriverVerificationDocs(
   if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
     throw new Error('Sessão de motorista verificada necessária.');
   }
+  const formattedPhone = formatAngolaE164(input.phone);
+  if (!formattedPhone) {
+    throw new Error('Confirme um telemóvel angolano válido (+244 9XX XXX XXX).');
+  }
 
   try {
     await updateDoc(doc(db, 'drivers', uid), {
-      phone: input.phone.trim(),
+      phone: formattedPhone,
       phoneConfirmed: true,
       docUrls: input.docUrls,
       ...(input.welcomeAudioUrl ? { welcomeAudioUrl: input.welcomeAudioUrl } : {}),
@@ -822,37 +859,151 @@ export function subscribeToSuperAdminDriversList(
   );
 }
 
+export interface DriverOnlinePublicMetadata {
+  name?: string;
+  status?: 'online' | 'offline';
+  verified?: boolean;
+  vehicleModel?: string;
+  plateNumber?: string;
+  rating?: number;
+}
+
+export async function mirrorDriverOnlineProjection(
+  uid: string,
+  data: {
+    lat: number;
+    lng: number;
+    geohash: string;
+    status: 'online' | 'offline';
+    name?: string;
+    verified?: boolean;
+    vehicleModel?: string;
+    plateNumber?: string;
+    rating?: number;
+    updatedAt?: string;
+  }
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    uid,
+    lat: data.lat,
+    lng: data.lng,
+    geohash: data.geohash,
+    status: data.status,
+    updatedAt: data.updatedAt || new Date().toISOString()
+  };
+  if (typeof data.name === 'string' && data.name.trim()) payload.name = data.name.trim();
+  if (typeof data.verified === 'boolean') payload.verified = data.verified;
+  if (typeof data.vehicleModel === 'string') payload.vehicleModel = data.vehicleModel;
+  if (typeof data.plateNumber === 'string') payload.plateNumber = data.plateNumber;
+  if (typeof data.rating === 'number') payload.rating = data.rating;
+
+  try {
+    await setDoc(doc(db, 'drivers_online', uid), payload, { merge: true });
+  } catch (err) {
+    console.warn(`[RIDING.ao drivers_online sync (${uid})]:`, err);
+  }
+}
+
+export async function savePassengerPhoneInFirestore(uid: string, rawPhone: string): Promise<string> {
+  const formatted = formatAngolaE164(rawPhone);
+  if (!formatted) {
+    throw new Error('Introduza um telemóvel angolano válido (+244 9XX XXX XXX).');
+  }
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    try {
+      await setDoc(
+        doc(db, 'users', uid),
+        {
+          phone: formatted,
+          phoneNumber: formatted,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn('[RIDING.ao Passenger Phone Sync]:', err);
+    }
+  }
+  return formatted;
+}
+
+export async function incrementPassengerTrustInFirestore(uid: string, originGeohash6: string): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !originGeohash6) {
+    return;
+  }
+  try {
+    await setDoc(
+      doc(db, 'users', uid),
+      {
+        completedRidesCount: increment(1),
+        geohashRideCounts: {
+          [originGeohash6]: increment(1)
+        },
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('[RIDING.ao Passenger Trust Sync]:', err);
+  }
+}
+
 export async function approveDriverVerificationBySuperAdmin(driverUid: string): Promise<void> {
   const currentAdmin = auth.currentUser;
   if (!currentAdmin || !currentAdmin.emailVerified || !isSuperAdminEmailAddress(currentAdmin.email)) {
     throw new Error('Apenas o Super Admin pode ativar a verificação oficial.');
   }
 
+  const driverSnap = await getDoc(doc(db, 'drivers', driverUid));
+  const driverData = driverSnap.exists() ? driverSnap.data() : null;
+  const formattedPhone = formatAngolaE164(driverData?.phone);
+  if (!driverSnap.exists() || !formattedPhone || !isValidAngolaPhone(formattedPhone)) {
+    throw new Error('Motorista sem número de telemóvel angolano válido (+244 9XX XXX XXX).');
+  }
+
+  const nowIso = new Date().toISOString();
   try {
     await updateDoc(doc(db, 'drivers', driverUid), {
       verified: true,
+      phone: formattedPhone,
+      phoneConfirmed: true,
       accountStatus: 'active',
       onboardingStep: 4,
-      updatedAt: new Date().toISOString()
+      updatedAt: nowIso
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `drivers/${driverUid}`);
   }
+
+  await mirrorDriverOnlineProjection(driverUid, {
+    lat: typeof driverData?.lat === 'number' ? driverData.lat : HUAMBO_DEFAULT_LAT,
+    lng: typeof driverData?.lng === 'number' ? driverData.lng : HUAMBO_DEFAULT_LNG,
+    geohash: String(driverData?.geohash || HUAMBO_DEFAULT_GEOHASH),
+    status: driverData?.status === 'online' ? 'online' : 'offline',
+    name: String(driverData?.name || 'Motorista RIDING'),
+    verified: true,
+    vehicleModel: String(driverData?.vehicleModel || ''),
+    plateNumber: String(driverData?.plateNumber || driverData?.vehiclePlate || ''),
+    rating: typeof driverData?.rating === 'number' ? driverData.rating : 5.0,
+    updatedAt: nowIso
+  });
 }
 
 export async function updateIsolatedDriverStatus(
   uid: string,
   status: 'online' | 'offline',
-  coords?: { lat: number; lng: number; geohash: string }
+  coords?: { lat: number; lng: number; geohash: string },
+  publicMeta?: DriverOnlinePublicMetadata
 ): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
     return;
   }
+  const nowIso = new Date().toISOString();
   try {
     await updateDoc(doc(db, 'drivers', uid), {
       status,
       ...(coords ? { lat: coords.lat, lng: coords.lng, geohash: coords.geohash } : {}),
-      updatedAt: new Date().toISOString()
+      updatedAt: nowIso
     });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
@@ -862,15 +1013,37 @@ export async function updateIsolatedDriverStatus(
     }
     handleFirestoreError(error, OperationType.UPDATE, `drivers/${uid}`);
   }
+
+  if (coords) {
+    await mirrorDriverOnlineProjection(uid, {
+      lat: coords.lat,
+      lng: coords.lng,
+      geohash: coords.geohash,
+      status,
+      name: publicMeta?.name,
+      verified: publicMeta?.verified,
+      vehicleModel: publicMeta?.vehicleModel,
+      plateNumber: publicMeta?.plateNumber,
+      rating: publicMeta?.rating,
+      updatedAt: nowIso
+    });
+  } else if (status === 'offline') {
+    await updateDoc(doc(db, 'drivers_online', uid), {
+      status: 'offline',
+      updatedAt: nowIso
+    }).catch(() => {});
+  }
 }
 
 export async function updateIsolatedDriverLocation(
   uid: string,
-  coords: { lat: number; lng: number; geohash: string; speed?: number; heading?: number }
+  coords: { lat: number; lng: number; geohash: string; speed?: number; heading?: number },
+  publicMeta?: DriverOnlinePublicMetadata
 ): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
     return;
   }
+  const nowIso = new Date().toISOString();
   try {
     await updateDoc(doc(db, 'drivers', uid), {
       lat: coords.lat,
@@ -878,7 +1051,7 @@ export async function updateIsolatedDriverLocation(
       geohash: coords.geohash,
       ...(typeof coords.speed === 'number' ? { speed: coords.speed } : {}),
       ...(typeof coords.heading === 'number' ? { heading: coords.heading } : {}),
-      updatedAt: new Date().toISOString()
+      updatedAt: nowIso
     });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
@@ -888,6 +1061,19 @@ export async function updateIsolatedDriverLocation(
     }
     console.warn(`[RIDING.ao Driver GPS Sync (${uid})]:`, error);
   }
+
+  await mirrorDriverOnlineProjection(uid, {
+    lat: coords.lat,
+    lng: coords.lng,
+    geohash: coords.geohash,
+    status: publicMeta?.status || 'online',
+    name: publicMeta?.name,
+    verified: publicMeta?.verified,
+    vehicleModel: publicMeta?.vehicleModel,
+    plateNumber: publicMeta?.plateNumber,
+    rating: publicMeta?.rating,
+    updatedAt: nowIso
+  });
 }
 
 export function subscribeToIsolatedDriverData(

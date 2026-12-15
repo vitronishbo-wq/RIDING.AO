@@ -43,11 +43,17 @@ import {
   Square,
   ShieldAlert,
   ShieldCheck,
-  ExternalLink
+  ExternalLink,
+  MessageCircle
 } from 'lucide-react';
 import { anchorToLocation } from '../../data/urbanAnchorsData';
 import { UrbanAnchor, OperationalTripPlan } from '../../types/intentTypes';
 import { LuandaLocation } from '../../types/architecture';
+import {
+  getNearbyDriversByCoordinates,
+  NearbyOnlineDriverProjection
+} from '../../services/firestoreQueries';
+import { buildNativeContactLinks, isValidAngolaPhone } from '../../utils/angolaPhone';
 
 export const PassengerApp: React.FC = () => {
   const {
@@ -55,8 +61,12 @@ export const PassengerApp: React.FC = () => {
     pricingConfig,
     activeTrip,
     passengerWalletAOA,
+    authUser,
+    authReady,
     resolvedAuthRole,
     passengerProfile,
+    passengerPhone,
+    savePassengerPhone,
     loginPassengerWithGoogle,
     logoutAccount,
     requestIntentTrip,
@@ -66,8 +76,7 @@ export const PassengerApp: React.FC = () => {
     setTriggerDialpadOpen,
     setDriverSignupOpen,
     shareActiveTripLive,
-    navigateSpaRoute,
-    drivers
+    navigateSpaRoute
   } = useSystem();
 
   // Performance & Network optimization profile
@@ -94,6 +103,10 @@ export const PassengerApp: React.FC = () => {
   const [geocodeError, setGeocodeError] = useState<string | null>(null);
   const [isGeocoding, setIsGeocoding] = useState<boolean>(false);
   const osmGeocodeCacheRef = useRef<Map<string, { lat: number; lng: number; displayName: string }>>(new Map());
+  const [nearbyDrivers, setNearbyDrivers] = useState<NearbyOnlineDriverProjection[]>([]);
+  const lastNearbyCellRef = useRef<string>('');
+  const [phoneInput, setPhoneInput] = useState<string>(passengerPhone || '');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [googlePromptDismissed, setGooglePromptDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -102,6 +115,44 @@ export const PassengerApp: React.FC = () => {
       return false;
     }
   });
+
+  useEffect(() => {
+    if (passengerPhone) {
+      setPhoneInput(passengerPhone);
+      setPhoneError(null);
+    }
+  }, [passengerPhone]);
+
+  useEffect(() => {
+    if (!authReady || !authUser || activeTrip) {
+      return;
+    }
+    const cellKey = `${passengerGpsLocation.geohash || ''}_${passengerGpsLocation.lat.toFixed(3)}_${passengerGpsLocation.lng.toFixed(3)}`;
+    if (lastNearbyCellRef.current === cellKey) {
+      return;
+    }
+    lastNearbyCellRef.current = cellKey;
+
+    let active = true;
+    void getNearbyDriversByCoordinates(passengerGpsLocation.lat, passengerGpsLocation.lng, 5000, 20)
+      .then((list) => {
+        if (active) setNearbyDrivers(list);
+      })
+      .catch(() => {
+        if (active) setNearbyDrivers([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    authReady,
+    authUser,
+    passengerGpsLocation.lat,
+    passengerGpsLocation.lng,
+    passengerGpsLocation.geohash,
+    activeTrip
+  ]);
 
   const handleGoogleContinue = async () => {
     if (googleSyncing) return;
@@ -191,18 +242,29 @@ export const PassengerApp: React.FC = () => {
         }
       : null;
 
-    const nearbyFleet = drivers
-      .filter((d) => {
-        if (d.status === 'offline') return false;
-        if (activeTrip?.driver && d.id === activeTrip.driver.id) return false;
-        return calculateHaversineDistanceKm(passengerGpsLocation.lat, passengerGpsLocation.lng, d.lat, d.lng) <= 80;
-      })
+    const nearbyFleet = nearbyDrivers
+      .filter((d) => !(activeTrip?.driver && d.id === activeTrip.driver.id))
       .map((d) => ({
         id: d.id,
         lat: d.lat,
         lng: d.lng,
-        state: (d.status === 'in_trip' ? 'busy' : 'online') as 'online' | 'busy',
+        state: 'online' as const,
         compact: true
+      }));
+
+    const nearbyDriverCards = nearbyDrivers
+      .filter((d) => !(activeTrip?.driver && d.id === activeTrip.driver.id))
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        verified: d.verified,
+        vehicleModel: d.vehicleModel || 'Viatura RIDING',
+        plateNumber: d.plateNumber || 'Sem matrícula',
+        distanceMeters: d.distanceMeters,
+        distanceLabel:
+          d.distanceMeters < 1000
+            ? `${Math.round(d.distanceMeters)} m`
+            : `${(d.distanceMeters / 1000).toFixed(1)} km`
       }));
 
     const autoFitPoints: [number, number][] = [
@@ -217,9 +279,10 @@ export const PassengerApp: React.FC = () => {
       destinationPoint,
       matchedDriver,
       nearbyFleet,
+      nearbyDriverCards,
       autoFitPoints
     };
-  }, [activeTrip, resolution.plan, passengerGpsLocation, drivers]);
+  }, [activeTrip, resolution.plan, passengerGpsLocation, nearbyDrivers]);
 
   // Voice Simulation Mic Toggle
   const handleToggleMic = () => {
@@ -459,18 +522,32 @@ export const PassengerApp: React.FC = () => {
   };
 
   // Confirm and launch trip request
-  const handleConfirmOrder = () => {
-    if (resolution.plan) {
-      const paymentMethod =
-        selectedPaymentTier === 'TIER_1_INVISIBLE'
-          ? 'WALLET'
-          : selectedPaymentTier === 'TIER_2_REFERENCE'
-          ? 'MULTICAIXA_EXPRESS'
-          : 'CASH';
+  const handleConfirmOrder = async () => {
+    if (!resolution.plan) return;
 
-      requestIntentTrip(resolution.plan, paymentMethod, selectedPaymentTier);
-      setIsInputExpanded(false);
+    if (!isValidAngolaPhone(passengerPhone)) {
+      if (!isValidAngolaPhone(phoneInput)) {
+        setPhoneError('Introduza um telemóvel válido (+244 9XX XXX XXX).');
+        return;
+      }
+      try {
+        await savePassengerPhone(phoneInput);
+        setPhoneError(null);
+      } catch (err) {
+        setPhoneError(err instanceof Error ? err.message : 'Telemóvel inválido.');
+        return;
+      }
     }
+
+    const paymentMethod =
+      selectedPaymentTier === 'TIER_1_INVISIBLE'
+        ? 'WALLET'
+        : selectedPaymentTier === 'TIER_2_REFERENCE'
+        ? 'MULTICAIXA_EXPRESS'
+        : 'CASH';
+
+    requestIntentTrip(resolution.plan, paymentMethod, selectedPaymentTier);
+    setIsInputExpanded(false);
   };
 
   // Handle Dragging Pin in Destino Vivo (Live Dynamic Destination)
@@ -704,6 +781,31 @@ export const PassengerApp: React.FC = () => {
                 </svg>
                 <span>{googleSyncing ? 'A sincronizar...' : 'Continuar com Google'}</span>
               </button>
+            </div>
+          )}
+
+          {/* COMPACT NEARBY ONLINE DRIVERS CAROUSEL (Single geoRadar Read on drivers_online) */}
+          {!isInputExpanded && passengerMapData.nearbyDriverCards.length > 0 && (
+            <div className="pointer-events-auto flex gap-2 overflow-x-auto pb-0.5">
+              {passengerMapData.nearbyDriverCards.map((d) => (
+                <div
+                  key={d.id}
+                  className="shrink-0 w-[166px] bg-neutral-950/92 backdrop-blur-md border border-white/12 rounded-2xl px-2.5 py-2 shadow-lg space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-white truncate">{d.vehicleModel}</span>
+                    {d.verified ? (
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-label="Verificado" />
+                    ) : (
+                      <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-label="Não verificado" />
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-1 text-[10px]">
+                    <span className="font-mono font-bold text-[#FFC107] truncate">{d.plateNumber}</span>
+                    <span className="font-mono text-emerald-300 shrink-0">{d.distanceLabel}</span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -1009,6 +1111,23 @@ export const PassengerApp: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Quick 1-line Angola Phone Input if missing on passenger profile */}
+                {!isValidAngolaPhone(passengerPhone) && (
+                  <div className="space-y-1">
+                    <input
+                      type="tel"
+                      value={phoneInput}
+                      onChange={(e) => {
+                        setPhoneInput(e.target.value);
+                        if (phoneError) setPhoneError(null);
+                      }}
+                      placeholder="Telemóvel (+244 9XX XXX XXX)"
+                      className="w-full bg-neutral-900 border border-emerald-500/40 focus:border-emerald-400 rounded-2xl px-3 py-2 text-xs text-white placeholder-neutral-400 focus:outline-none font-mono"
+                    />
+                    {phoneError && <p className="text-[10px] text-red-300 px-1">{phoneError}</p>}
+                  </div>
+                )}
+
                 {/* Confirmation Action Button */}
                 <div className="flex items-center gap-2">
                   <button
@@ -1022,7 +1141,7 @@ export const PassengerApp: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={handleConfirmOrder}
+                    onClick={() => void handleConfirmOrder()}
                     className="flex-1 py-3 rounded-2xl bg-[#005A2B] text-white font-bold text-xs hover:bg-[#004822] shadow-lg shadow-emerald-950/60 transition-all flex items-center justify-center gap-2 active:scale-98"
                   >
                     <span>Pedir RIDING.ao</span>
@@ -1170,13 +1289,37 @@ export const PassengerApp: React.FC = () => {
                       </button>
                     )}
 
-                    <a
-                      href={`tel:${activeTrip.driver.phone}`}
-                      className="p-2.5 rounded-xl bg-[#005A2B] text-white hover:bg-emerald-700 transition-colors"
-                      aria-label="Ligar para o motorista"
-                    >
-                      <Phone className="w-4 h-4" />
-                    </a>
+                    {(() => {
+                      const driverContactLinks = ['driver_en_route', 'driver_arrived', 'in_progress'].includes(activeTrip.status)
+                        ? buildNativeContactLinks(
+                            activeTrip.driver?.phone,
+                            `Olá ${activeTrip.driver?.name || ''}, estou em ${activeTrip.origin.name} (RIDING.ao).`
+                          )
+                        : null;
+                      if (!driverContactLinks) return null;
+                      return (
+                        <>
+                          <a
+                            href={driverContactLinks.whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-500 transition-colors"
+                            aria-label="WhatsApp do motorista"
+                            title="WhatsApp"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+                          <a
+                            href={driverContactLinks.telHref}
+                            className="p-2.5 rounded-xl bg-[#005A2B] text-white hover:bg-emerald-700 transition-colors"
+                            aria-label="Ligar para o motorista"
+                            title="Ligar"
+                          >
+                            <Phone className="w-4 h-4" />
+                          </a>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 

@@ -17,8 +17,9 @@ import {
   updateDoc,
   where
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { HUAMBO_DEFAULT_LAT, HUAMBO_DEFAULT_LNG } from '../utils/geohashUtils';
+import { formatAngolaE164 } from '../utils/angolaPhone';
 
 export type FirestoreRideStatus =
   | 'searching'
@@ -45,6 +46,8 @@ export interface FirestoreRideDocument {
   paymentMethod?: string;
   paymentTier?: string;
   isDestinoVivo?: boolean;
+  trustedPassenger?: boolean;
+  originGeohash6?: string;
   status: FirestoreRideStatus;
   createdAt: string;
   updatedAt?: string;
@@ -79,7 +82,7 @@ function mapSnapshotToRideDoc(id: string, data: Record<string, any>): FirestoreR
     id,
     passengerId: String(data.passengerId || ''),
     passengerName: String(data.passengerName || 'Passageiro RIDING'),
-    passengerPhone: typeof data.passengerPhone === 'string' ? data.passengerPhone : '+244 923 100 200',
+    passengerPhone: typeof data.passengerPhone === 'string' ? data.passengerPhone : undefined,
     originName: String(data.originName || 'Huambo'),
     destinationName: String(data.destinationName || 'Destino'),
     originLat: typeof data.originLat === 'number' ? data.originLat : HUAMBO_DEFAULT_LAT,
@@ -92,6 +95,8 @@ function mapSnapshotToRideDoc(id: string, data: Record<string, any>): FirestoreR
     paymentMethod: typeof data.paymentMethod === 'string' ? data.paymentMethod : 'CASH',
     paymentTier: typeof data.paymentTier === 'string' ? data.paymentTier : 'TIER_3_MANUAL',
     isDestinoVivo: Boolean(data.isDestinoVivo),
+    trustedPassenger: Boolean(data.trustedPassenger),
+    originGeohash6: typeof data.originGeohash6 === 'string' ? data.originGeohash6 : undefined,
     status: (data.status as FirestoreRideStatus) || 'searching',
     createdAt: String(data.createdAt || new Date().toISOString()),
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
@@ -113,14 +118,14 @@ function mapSnapshotToRideDoc(id: string, data: Record<string, any>): FirestoreR
 }
 
 /**
- * 1. PASSENGER: Persist new ride request to `rides/{rideId}` with status: 'searching'
+ * 1. PASSENGER: Persist new ride request to `rides/{rideId}` (without PII phones) + private contact subdoc
  */
 export async function createRealtimeRideRequest(ride: FirestoreRideDocument): Promise<void> {
+  const nowIso = ride.updatedAt || ride.createdAt;
   const payload = stripUndefinedFields({
     id: ride.id,
     passengerId: ride.passengerId,
     passengerName: ride.passengerName,
-    passengerPhone: ride.passengerPhone || '+244 923 100 200',
     originName: ride.originName,
     destinationName: ride.destinationName,
     originLat: ride.originLat,
@@ -133,15 +138,32 @@ export async function createRealtimeRideRequest(ride: FirestoreRideDocument): Pr
     paymentMethod: ride.paymentMethod || 'CASH',
     paymentTier: ride.paymentTier || 'TIER_3_MANUAL',
     isDestinoVivo: Boolean(ride.isDestinoVivo),
+    trustedPassenger: Boolean(ride.trustedPassenger),
+    originGeohash6: ride.originGeohash6,
     status: 'searching',
     createdAt: ride.createdAt,
-    updatedAt: ride.updatedAt || ride.createdAt
+    updatedAt: nowIso
   });
 
   try {
     await setDoc(doc(db, 'rides', ride.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `rides/${ride.id}`);
+  }
+
+  const paxPhoneE164 = formatAngolaE164(ride.passengerPhone);
+  if (paxPhoneE164 && auth.currentUser && auth.currentUser.uid === ride.passengerId) {
+    await setDoc(
+      doc(db, 'rides', ride.id, 'private_contact', 'participants'),
+      {
+        passengerId: ride.passengerId,
+        passengerPhone: paxPhoneE164,
+        updatedAt: nowIso
+      },
+      { merge: true }
+    ).catch((err) => {
+      console.warn(`[RIDING.ao PrivateContact Create (${ride.id})]:`, err);
+    });
   }
 }
 
@@ -242,8 +264,9 @@ export async function acceptRealtimeRide(
   const rideRef = doc(db, 'rides', rideId);
   const nowIso = new Date().toISOString();
 
+  let committed = false;
   try {
-    return await runTransaction(db, async (tx) => {
+    committed = await runTransaction(db, async (tx) => {
       const snap = await tx.get(rideRef);
       if (!snap.exists()) return false;
       const data = snap.data();
@@ -257,7 +280,6 @@ export async function acceptRealtimeRide(
           status: 'accepted',
           driverId: driverPayload.driverId,
           driverName: driverPayload.driverName,
-          driverPhone: driverPayload.driverPhone,
           driverVehicleModel: driverPayload.driverVehicleModel,
           driverPlate: driverPayload.driverPlate,
           driverVerified: driverPayload.driverVerified,
@@ -273,6 +295,48 @@ export async function acceptRealtimeRide(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `rides/${rideId}`);
   }
+
+  if (committed) {
+    const drvPhoneE164 = formatAngolaE164(driverPayload.driverPhone);
+    if (drvPhoneE164 && auth.currentUser && auth.currentUser.uid === driverPayload.driverId) {
+      await setDoc(
+        doc(db, 'rides', rideId, 'private_contact', 'participants'),
+        {
+          driverId: driverPayload.driverId,
+          driverPhone: drvPhoneE164,
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      ).catch((err) => {
+        console.warn(`[RIDING.ao PrivateContact Accept (${rideId})]:`, err);
+      });
+    }
+  }
+
+  return committed;
+}
+
+export function subscribeToRidePrivateContact(
+  rideId: string,
+  onContact: (contact: { passengerPhone?: string; driverPhone?: string }) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'rides', rideId, 'private_contact', 'participants'),
+    (snap) => {
+      if (!snap.exists()) {
+        onContact({});
+        return;
+      }
+      const d = snap.data();
+      onContact({
+        passengerPhone: formatAngolaE164(d.passengerPhone) || undefined,
+        driverPhone: formatAngolaE164(d.driverPhone) || undefined
+      });
+    },
+    () => {
+      onContact({});
+    }
+  );
 }
 
 /**
