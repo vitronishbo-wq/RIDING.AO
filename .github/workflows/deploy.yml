@@ -56,8 +56,14 @@ jobs:
           echo "Build artifacts verified successfully."
 
       - name: Deploy Hosting and Firestore Rules
-        uses: w9jds/firebase-action@master
-        with:
-          args: deploy --only hosting:riding1,firestore:rules --project riding-a6d15
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -c . > /tmp/gcp_key.json
+          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp_key.json
+          npx firebase-tools deploy --only hosting:riding1,firestore:rules --project riding-a6d15 --non-interactive
         env:
-          GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          npm_config_yes: "true"
+
+      - name: Cleanup Credentials
+        if: always()
+        run: rm -f /tmp/gcp_key.json
