@@ -55,16 +55,9 @@ jobs:
           test -f firestore.rules
           echo "Build artifacts verified successfully."
 
-      - name: Authenticate with Firebase Service Account
-        uses: google-github-actions/auth@v2
+      - name: Deploy Hosting and Firestore Rules
+        uses: w9jds/firebase-action@master
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          cleanup_credentials: true
-
-      - name: Deploy Firebase Hosting and Firestore Rules
+          args: deploy --only hosting:riding1,firestore:rules --project riding-a6d15
         env:
-          npm_config_yes: "true"
-        run: |
-          set -e
-          npx firebase-tools deploy --only hosting:riding1,firestore:rules --project ${{ secrets.FIREBASE_PROJECT_ID }} --non-interactive
-          echo "Firebase Hosting (https://riding1.web.app) and Firestore Rules deployed successfully."
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
