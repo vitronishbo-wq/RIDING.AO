@@ -60,4 +60,4 @@ jobs:
         with:
           args: deploy --only hosting:riding1,firestore:rules --project riding-a6d15
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GCP_SA_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
