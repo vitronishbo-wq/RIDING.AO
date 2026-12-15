@@ -268,8 +268,8 @@ export const ApiSandbox: React.FC = () => {
 
   const copyCurl = () => {
     const curl = selectedApi.method === 'POST'
-      ? `curl -X POST "https://vitronis.co.ao/api/v1${selectedApi.path}" -H "Content-Type: application/json" -d '${requestBodyText}'`
-      : `curl -X GET "https://vitronis.co.ao/api/v1${selectedApi.path}" -H "Accept: application/json"`;
+      ? `curl -X POST "https://riding1.web.app/api/v1${selectedApi.path}" -H "Content-Type: application/json" -d '${requestBodyText}'`
+      : `curl -X GET "https://riding1.web.app/api/v1${selectedApi.path}" -H "Accept: application/json"`;
 
     navigator.clipboard.writeText(curl);
     setCopied(true);
@@ -397,7 +397,7 @@ export const ApiSandbox: React.FC = () => {
             >
               {selectedApi.method}
             </span>
-            <span className="font-mono text-xs text-neutral-500">https://vitronis.co.ao</span>
+            <span className="font-mono text-xs text-neutral-500">https://riding1.web.app</span>
             <span className="font-mono text-xs text-[#FFC107] font-bold">
               /api/v1{selectedApi.path}
             </span>

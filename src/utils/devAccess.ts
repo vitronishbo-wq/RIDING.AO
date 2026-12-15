@@ -8,15 +8,15 @@
  * - Gated strictly behind `import.meta.env.DEV` AND non-production hostnames.
  * - During `vite build` (`NODE_ENV=production`), `import.meta.env.DEV` is statically
  *   replaced with `false`, causing Rollup to tree-shake this PIN and all DEV-bypass
- *   logic completely out of the production bundle deployed to https://riding.web.app.
+ *   logic completely out of the production bundle deployed to https://riding1.web.app.
  */
 
 const DEV_SESSION_STORAGE_KEY = 'riding_dev_unrestricted_bypass';
 const PRODUCTION_HOSTS = new Set([
-  'riding.web.app',
-  'riding.firebaseapp.com',
-  'riding-37f72.web.app',
-  'riding-37f72.firebaseapp.com',
+  'riding1.web.app',
+  'riding1.firebaseapp.com',
+  'riding-a6d15.web.app',
+  'riding-a6d15.firebaseapp.com',
 ]);
 
 export const DEV_ACCESS_PIN = import.meta.env.DEV ? '852456' : '';

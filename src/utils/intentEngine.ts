@@ -90,7 +90,7 @@ export function matchAnchorFromText(
       return HUAMBO_URBAN_ANCHORS.mercado_alemanha;
     }
     if (norm.includes('casa') || norm.includes('residencia')) {
-      return HUAMBO_URBAN_ANCHORS.cacilhas_huambo;
+      return HUAMBO_URBAN_ANCHORS.lossambo_huambo;
     }
     if (norm.includes('trabalho') || norm.includes('servico') || norm.includes('escritorio') || norm.includes('centro')) {
       return HUAMBO_URBAN_ANCHORS.trabalho_huambo;
@@ -258,7 +258,7 @@ export function parseProgressiveIntent(
     }
 
     const defaultSchool = inLuanda ? URBAN_ANCHORS.escola_sao_francisco : HUAMBO_URBAN_ANCHORS.escola_huambo;
-    const defaultHome = inLuanda ? URBAN_ANCHORS.casa_novavida : HUAMBO_URBAN_ANCHORS.cacilhas_huambo;
+    const defaultHome = inLuanda ? URBAN_ANCHORS.casa_novavida : HUAMBO_URBAN_ANCHORS.lossambo_huambo;
 
     const pickupAnchor = isPickupAction ? (anchor || defaultSchool) : defaultHome;
     const dropoffAnchor = isPickupAction ? defaultHome : (anchor || defaultSchool);

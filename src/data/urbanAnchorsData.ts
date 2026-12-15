@@ -228,9 +228,9 @@ export const HUAMBO_URBAN_ANCHORS: Record<string, UrbanAnchor> = {
     type: 'PARAGEM_ROTUNDA',
     municipio: 'Huambo',
     bairro: 'Cidade Alta',
-    popularReference: 'Praça da República • Governo Provincial',
-    lat: HUAMBO_DEFAULT_LAT,
-    lng: HUAMBO_DEFAULT_LNG,
+    popularReference: 'Avenida da República • Bairro de Fátima / Cidade Alta',
+    lat: -12.7782325,
+    lng: 15.7351927,
     radiusMeters: 500,
     isRegionOnly: true
   },
@@ -240,9 +240,9 @@ export const HUAMBO_URBAN_ANCHORS: Record<string, UrbanAnchor> = {
     type: 'PARAGEM_ROTUNDA',
     municipio: 'Huambo',
     bairro: 'Aeroporto',
-    popularReference: 'Terminal Principal do Huambo',
-    lat: -12.8089,
-    lng: 15.7606,
+    popularReference: 'Avenida Governador Geral Horácio Rebelo • Huambo',
+    lat: -12.8074989,
+    lng: 15.7573422,
     radiusMeters: 300,
     isRegionOnly: false
   },
@@ -288,9 +288,9 @@ export const HUAMBO_URBAN_ANCHORS: Record<string, UrbanAnchor> = {
     type: 'PARAGEM_ROTUNDA',
     municipio: 'Huambo',
     bairro: 'Lossambo',
-    popularReference: 'Estrada do Lossambo / Bailundo',
-    lat: -12.801,
-    lng: 15.712,
+    popularReference: 'Lossambo • Huambo, Angola',
+    lat: -12.8443928,
+    lng: 15.7637800,
     radiusMeters: 500,
     isRegionOnly: true
   },
@@ -382,8 +382,8 @@ export const HUAMBO_HABIT_ROUTINES: HabitRoutine[] = [
     timeWindowStart: '18:15',
     timeWindowEnd: '22:00',
     greeting: 'Boa noite.',
-    promptText: 'Regressar a casa em Cacilhas?',
-    targetAnchor: HUAMBO_URBAN_ANCHORS.cacilhas_huambo,
+    promptText: 'Ir para o Lossambo?',
+    targetAnchor: HUAMBO_URBAN_ANCHORS.lossambo_huambo,
     actionType: 'DESLOCACAO_PROPRIA'
   }
 ];

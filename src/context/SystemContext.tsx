@@ -395,12 +395,12 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
   const huamboDefaultDestination: LuandaLocation = {
     id: 'loc_dest_huambo_fallback',
-    name: 'Cidade Alta / Cacilhas (Huambo)',
-    neighborhood: 'Huambo',
-    lat: -12.7685,
-    lng: 15.751,
-    geohash: encodeGeohash(-12.7685, 15.751, 6),
-    description: 'Centro / Bairro Cacilhas (Huambo)'
+    name: 'Cidade Alta (Huambo)',
+    neighborhood: 'Cidade Alta',
+    lat: -12.7782325,
+    lng: 15.7351927,
+    geohash: encodeGeohash(-12.7782325, 15.7351927, 6),
+    description: 'Avenida da República • Cidade Alta (Huambo)'
   };
   const [passengerGpsLocation, setPassengerGpsLocation] = useState<LuandaLocation>(huamboDefaultLocation);
 

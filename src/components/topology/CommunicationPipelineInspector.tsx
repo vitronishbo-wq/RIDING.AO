@@ -210,7 +210,7 @@ export const CommunicationPipelineInspector: React.FC = () => {
             <div className="space-y-1 text-[10px] font-mono text-neutral-400 pt-2 border-t border-neutral-800/80">
               <div className="flex justify-between">
                 <span>Project ID:</span>
-                <span className="text-white">riding-37f72</span>
+                <span className="text-white">riding-a6d15</span>
               </div>
               <div className="flex justify-between">
                 <span>Transacional:</span>

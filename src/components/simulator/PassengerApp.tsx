@@ -71,13 +71,7 @@ export const PassengerApp: React.FC = () => {
   } = useSystem();
 
   // Performance & Network optimization profile
-  const {
-    isSlowNetwork,
-    enableBlurEffects,
-    forceLowDataMode,
-    toggleForceLowDataMode,
-    effectiveType
-  } = usePerformanceProfile();
+  const { enableBlurEffects } = usePerformanceProfile();
 
   // Progressive UI States
   // state 1: Map + Clean Question Capsule + Habit Pill
@@ -97,6 +91,9 @@ export const PassengerApp: React.FC = () => {
   const driverVoiceAudioRef = useRef<HTMLAudioElement | null>(null);
   const [googleSyncing, setGoogleSyncing] = useState<boolean>(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
+  const [geocodeError, setGeocodeError] = useState<string | null>(null);
+  const [isGeocoding, setIsGeocoding] = useState<boolean>(false);
+  const osmGeocodeCacheRef = useRef<Map<string, { lat: number; lng: number; displayName: string }>>(new Map());
   const [googlePromptDismissed, setGooglePromptDismissed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -243,18 +240,85 @@ export const PassengerApp: React.FC = () => {
     }
   };
 
-  // Select destination by text/chip
-  const handleSelectDestinationText = (destText: string) => {
+  const geocodeOsmPlace = async (
+    query: string,
+    preferLuanda: boolean
+  ): Promise<{ lat: number; lng: number; displayName: string } | null> => {
+    const clean = query.trim();
+    if (!clean) return null;
+    const regionSuffix = preferLuanda ? 'Luanda, Angola' : 'Huambo, Angola';
+    const fullQuery = /angola|huambo|luanda/i.test(clean) ? clean : `${clean}, ${regionSuffix}`;
+    const cacheKey = fullQuery.toLowerCase();
+    const cached = osmGeocodeCacheRef.current.get(cacheKey);
+    if (cached) return cached;
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=ao&limit=1&q=${encodeURIComponent(fullQuery)}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      const results = (await res.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
+      const top = results?.[0];
+      const lat = top?.lat ? Number.parseFloat(top.lat) : NaN;
+      const lng = top?.lon ? Number.parseFloat(top.lon) : NaN;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+      const resolved = {
+        lat,
+        lng,
+        displayName: top.display_name || clean
+      };
+      osmGeocodeCacheRef.current.set(cacheKey, resolved);
+      return resolved;
+    } catch {
+      return null;
+    }
+  };
+
+  // Select destination by text/chip (backed by real OSM Nominatim geocoder)
+  const handleSelectDestinationText = async (destText: string) => {
+    setGeocodeError(null);
     const matched = matchAnchorFromText(destText, passengerGpsLocation.lat, passengerGpsLocation.lng);
-    const destAnchor: UrbanAnchor = matched || {
-      id: `anc_custom_${Date.now()}`,
+
+    if (matched) {
+      setChosenDestination(matched);
+      setIntentInput(matched.name);
+      setSearchPhase('ORIGIN');
+      setIsInputExpanded(true);
+
+      const osmResult = await geocodeOsmPlace(destText, inLuandaZone);
+      if (osmResult) {
+        setChosenDestination((prev) =>
+          prev && prev.id === matched.id
+            ? {
+                ...prev,
+                lat: osmResult.lat,
+                lng: osmResult.lng,
+                popularReference: osmResult.displayName
+              }
+            : prev
+        );
+      }
+      return;
+    }
+
+    setIsGeocoding(true);
+    const osmResult = await geocodeOsmPlace(destText, inLuandaZone);
+    setIsGeocoding(false);
+
+    if (!osmResult) {
+      setGeocodeError('Local não encontrado no mapa. Selecione Cidade Alta, Aeroporto Albano Machado ou Lossambo.');
+      return;
+    }
+
+    const destAnchor: UrbanAnchor = {
+      id: `anc_osm_${Date.now()}`,
       name: destText,
       type: 'PARAGEM_ROTUNDA',
       municipio: passengerGpsLocation.neighborhood || 'Huambo',
       bairro: destText,
-      popularReference: `Destino: ${destText}`,
-      lat: passengerGpsLocation.lat + 0.012,
-      lng: passengerGpsLocation.lng + 0.012,
+      popularReference: osmResult.displayName,
+      lat: osmResult.lat,
+      lng: osmResult.lng,
       radiusMeters: 300,
       isRegionOnly: false
     };
@@ -268,6 +332,7 @@ export const PassengerApp: React.FC = () => {
   // Select GPS as Origin (Default 1-Touch)
   const handleSelectOriginGps = () => {
     if (!chosenDestination) return;
+    setGeocodeError(null);
     const originLoc: LuandaLocation = {
       ...passengerGpsLocation
     };
@@ -275,21 +340,46 @@ export const PassengerApp: React.FC = () => {
     finalizeTripPlan(originLoc, chosenDestination);
   };
 
-  // Select Custom Origin
-  const handleSelectOriginText = (origText: string) => {
+  // Select Custom Origin (backed by real OSM Nominatim geocoder)
+  const handleSelectOriginText = async (origText: string) => {
     if (!chosenDestination) return;
+    setGeocodeError(null);
     const matched = matchAnchorFromText(origText, passengerGpsLocation.lat, passengerGpsLocation.lng);
-    const origLoc: LuandaLocation = matched
-      ? anchorToLocation(matched)
-      : {
-          id: `loc_orig_${Date.now()}`,
-          name: origText,
-          neighborhood: origText,
-          lat: passengerGpsLocation.lat,
-          lng: passengerGpsLocation.lng,
-          geohash: passengerGpsLocation.geohash,
-          description: `Partida definida: ${origText}`
-        };
+
+    if (matched) {
+      const osmResult = await geocodeOsmPlace(origText, inLuandaZone);
+      const enrichedAnchor: UrbanAnchor = osmResult
+        ? {
+            ...matched,
+            lat: osmResult.lat,
+            lng: osmResult.lng,
+            popularReference: osmResult.displayName
+          }
+        : matched;
+      const origLoc = anchorToLocation(enrichedAnchor);
+      setChosenOrigin(origLoc);
+      finalizeTripPlan(origLoc, chosenDestination);
+      return;
+    }
+
+    setIsGeocoding(true);
+    const osmResult = await geocodeOsmPlace(origText, inLuandaZone);
+    setIsGeocoding(false);
+
+    if (!osmResult) {
+      setGeocodeError('Ponto de partida não encontrado no mapa. Use o GPS ou um ponto do Huambo.');
+      return;
+    }
+
+    const origLoc: LuandaLocation = {
+      id: `loc_osm_orig_${Date.now()}`,
+      name: origText,
+      neighborhood: origText,
+      lat: osmResult.lat,
+      lng: osmResult.lng,
+      geohash: passengerGpsLocation.geohash,
+      description: osmResult.displayName
+    };
     setChosenOrigin(origLoc);
     finalizeTripPlan(origLoc, chosenDestination);
   };
@@ -472,19 +562,6 @@ export const PassengerApp: React.FC = () => {
         <span className="font-bold">09:41</span>
         <div className="w-16 h-3 bg-neutral-900 rounded-full mx-auto" />
         <div className="flex items-center gap-2 text-[10px]">
-          {/* Data Saver / Low Spec Toggle */}
-          <button
-            onClick={toggleForceLowDataMode}
-            title={forceLowDataMode ? 'Modo Econômico Ativo (Rede Lenta/Bateria)' : 'Ativar Modo Econômico'}
-            className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-bold transition-all ${
-              forceLowDataMode || isSlowNetwork
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                : 'bg-neutral-800 text-neutral-400 hover:text-white'
-            }`}
-          >
-            {forceLowDataMode ? '⚡ ECO' : effectiveType !== 'unknown' ? effectiveType.toUpperCase() : '4G'}
-          </button>
-
           {/* Disguised trigger dot */}
           <button
             onClick={() => setTriggerDialpadOpen(true)}
@@ -699,11 +776,15 @@ export const PassengerApp: React.FC = () => {
                   )}
                 </form>
 
+                {geocodeError && (
+                  <p className="text-[10px] text-amber-300 px-1">{geocodeError}</p>
+                )}
+
                 {/* Quick Destination Chips */}
                 {isInputExpanded && (
                   <div className="space-y-1.5 animate-in fade-in duration-150">
                     <div className="text-[10px] text-neutral-400 uppercase font-bold tracking-wider">
-                      Sugestões & Destinos Frequentes:
+                      {isGeocoding ? 'A localizar no mapa...' : 'Sugestões & Destinos Frequentes:'}
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                       {(inLuandaZone
@@ -720,20 +801,14 @@ export const PassengerApp: React.FC = () => {
                           ]
                         : [
                             'Cidade Alta',
-                            'Mercado da Alemanha',
-                            'Hospital Central do Huambo',
                             'Aeroporto Albano Machado',
-                            'Bairro São Pedro',
-                            'Lossambo',
-                            'Bairro Cacilhas',
-                            'Benfica (Huambo)',
-                            'Casa'
+                            'Lossambo'
                           ]
                       ).map((chip, idx) => (
                         <button
                           key={idx}
                           type="button"
-                          onClick={() => handleSelectDestinationText(chip)}
+                          onClick={() => void handleSelectDestinationText(chip)}
                           className="px-2.5 py-1.5 rounded-xl text-[10px] font-semibold bg-neutral-900 border border-neutral-700 text-neutral-200 hover:border-emerald-500 hover:text-white transition-colors text-left"
                         >
                           {chip}
@@ -814,16 +889,20 @@ export const PassengerApp: React.FC = () => {
                   </span>
                 </button>
 
+                {geocodeError && (
+                  <p className="text-[10px] text-amber-300 px-1">{geocodeError}</p>
+                )}
+
                 {/* Quick Origin Anchors */}
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {(inLuandaZone
                     ? ['Mutamba', 'Talatona Metrópolis', 'Aeroporto', 'Casa (Nova Vida)']
-                    : ['Cidade Alta', 'Bairro São Pedro', 'Aeroporto Albano Machado', 'Bairro Cacilhas']
+                    : ['Cidade Alta', 'Aeroporto Albano Machado', 'Lossambo']
                   ).map((anchor, idx) => (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => handleSelectOriginText(anchor)}
+                      onClick={() => void handleSelectOriginText(anchor)}
                       className="px-2 py-1 rounded-xl text-[10px] bg-neutral-900 border border-neutral-700 text-neutral-300 hover:border-emerald-500 hover:text-white"
                     >
                       {anchor}

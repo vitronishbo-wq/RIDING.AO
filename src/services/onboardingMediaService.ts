@@ -187,7 +187,7 @@ export async function publishLiveTripShare(payload: LiveTripSharePayload): Promi
     // Ignore storage quota errors
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://riding.web.app';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://riding1.web.app';
   return `${origin}/live/${payload.shareId}`;
 }
 

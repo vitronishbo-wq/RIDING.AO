@@ -558,7 +558,6 @@ export async function handleServerRequest(req: Request): Promise<Response> {
             platformSharePercent: backendEnv.RIDING_PLATFORM_SHARE_PERCENT,
             hasDatabaseUrl: Boolean(backendEnv.DATABASE_URL),
             hasFirebaseAdminCert: backendEnv.hasValidFirebaseAdminCert,
-            hasGoogleMapsKey: Boolean(backendEnv.GOOGLE_MAPS_API_KEY),
             hasJwtSecret: Boolean(backendEnv.JWT_SECRET),
           },
           warnings: backendEnv.warnings,

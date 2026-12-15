@@ -14,7 +14,7 @@ services:
     plan: standard
     region: frankfurt # Low latency gateway to Luanda (Angola)
     buildCommand: npm install && npm run build
-    startCommand: node server.ts
+    startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
     numInstances: 2 # Minimum baseline instances for high availability
@@ -34,9 +34,9 @@ services:
       - key: APP_NAME
         value: "RIDING.ao"
       - key: FRONTEND_URL
-        value: https://riding.web.app
+        value: https://riding1.web.app
       - key: CORS_ORIGINS
-        value: https://riding.web.app,https://riding.firebaseapp.com
+        value: https://riding1.web.app,https://riding-a6d15.firebaseapp.com
       - key: DEFAULT_LOCALE
         value: pt-AO
       - key: DEFAULT_TIMEZONE
@@ -52,15 +52,13 @@ services:
       - key: DATABASE_SSL
         value: "true"
       - key: FIREBASE_PROJECT_ID
-        value: riding-37f72
+        value: riding-a6d15
       - key: FIREBASE_CLIENT_EMAIL
         sync: false
       - key: FIREBASE_PRIVATE_KEY
         sync: false
       - key: FIREBASE_STORAGE_BUCKET
-        value: riding-37f72.firebasestorage.app
-      - key: GOOGLE_MAPS_API_KEY
-        sync: false
+        value: riding-a6d15.firebasestorage.app
       - key: JWT_SECRET
         sync: false
       - key: SESSION_SECRET

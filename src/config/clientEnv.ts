@@ -4,14 +4,13 @@
  *
  * RIDING.ao — Essential Frontend Environment & Static Operational Defaults
  *
- * Strictly reads ONLY the 7 essential Vite public variables:
+ * Strictly reads ONLY the 6 essential Vite public variables:
  *   VITE_FIREBASE_API_KEY
  *   VITE_FIREBASE_AUTH_DOMAIN
  *   VITE_FIREBASE_PROJECT_ID
  *   VITE_FIREBASE_STORAGE_BUCKET
  *   VITE_FIREBASE_MESSAGING_SENDER_ID
  *   VITE_FIREBASE_APP_ID
- *   VITE_GOOGLE_MAPS_API_KEY
  *
  * All layout/device policies and regional/cash defaults live as static TypeScript constants,
  * never in process.env or import.meta.env.
@@ -24,7 +23,6 @@ export const ESSENTIAL_FRONTEND_ENV_KEYS = [
   'VITE_FIREBASE_STORAGE_BUCKET',
   'VITE_FIREBASE_MESSAGING_SENDER_ID',
   'VITE_FIREBASE_APP_ID',
-  'VITE_GOOGLE_MAPS_API_KEY',
 ] as const;
 
 export const clientEnv = {
@@ -34,7 +32,6 @@ export const clientEnv = {
   VITE_FIREBASE_STORAGE_BUCKET: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
   VITE_FIREBASE_MESSAGING_SENDER_ID: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
   VITE_FIREBASE_APP_ID: import.meta.env.VITE_FIREBASE_APP_ID || '',
-  VITE_GOOGLE_MAPS_API_KEY: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '',
 } as const;
 
 export const STATIC_OPERATIONAL_DEFAULTS = {

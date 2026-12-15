@@ -26,7 +26,6 @@ export const ESSENTIAL_BACKEND_ENV_KEYS = [
   'FIREBASE_CLIENT_EMAIL',
   'FIREBASE_PRIVATE_KEY',
   'FIREBASE_STORAGE_BUCKET',
-  'GOOGLE_MAPS_API_KEY',
   'JWT_SECRET',
   'SESSION_SECRET',
   'APP_ENCRYPTION_KEY',
@@ -85,7 +84,6 @@ export interface BackendEnvConfig {
   FIREBASE_CLIENT_EMAIL: string;
   FIREBASE_PRIVATE_KEY: string;
   FIREBASE_STORAGE_BUCKET: string;
-  GOOGLE_MAPS_API_KEY: string;
   JWT_SECRET: string;
   SESSION_SECRET: string;
   APP_ENCRYPTION_KEY: string;
@@ -150,10 +148,10 @@ export function loadBackendEnv(rawEnv: Record<string, string | undefined> = proc
   // Local AI Studio dev/preview requires port 3000 when PORT is unset; Render supplies PORT=5000/10000
   const PORT = parsePositiveInt(rawEnv.PORT, 3000);
   const APP_NAME = (rawEnv.APP_NAME || 'RIDING.ao').trim();
-  const FRONTEND_URL = (rawEnv.FRONTEND_URL || 'https://riding.web.app').trim();
+  const FRONTEND_URL = (rawEnv.FRONTEND_URL || 'https://riding1.web.app').trim();
   const CORS_ORIGINS = parseCorsOrigins(
     rawEnv.CORS_ORIGINS,
-    `${FRONTEND_URL},https://riding.firebaseapp.com`
+    `${FRONTEND_URL},https://riding-a6d15.firebaseapp.com`
   );
   const DEFAULT_LOCALE = (rawEnv.DEFAULT_LOCALE || 'pt-AO').trim();
   const DEFAULT_TIMEZONE = (rawEnv.DEFAULT_TIMEZONE || 'Africa/Luanda').trim();
@@ -166,14 +164,12 @@ export function loadBackendEnv(rawEnv: Record<string, string | undefined> = proc
   const DATABASE_URL = (rawEnv.DATABASE_URL || '').trim();
   const DATABASE_SSL = parseBoolean(rawEnv.DATABASE_SSL, true);
 
-  const FIREBASE_PROJECT_ID = (rawEnv.FIREBASE_PROJECT_ID || 'riding-37f72').trim();
+  const FIREBASE_PROJECT_ID = (rawEnv.FIREBASE_PROJECT_ID || 'riding-a6d15').trim();
   const FIREBASE_CLIENT_EMAIL = (rawEnv.FIREBASE_CLIENT_EMAIL || '').trim();
   const FIREBASE_PRIVATE_KEY = normalizePrivateKey(rawEnv.FIREBASE_PRIVATE_KEY);
   const FIREBASE_STORAGE_BUCKET = (
     rawEnv.FIREBASE_STORAGE_BUCKET || `${FIREBASE_PROJECT_ID}.firebasestorage.app`
   ).trim();
-
-  const GOOGLE_MAPS_API_KEY = (rawEnv.GOOGLE_MAPS_API_KEY || '').trim();
 
   const JWT_SECRET = (rawEnv.JWT_SECRET || '').trim();
   const SESSION_SECRET = (rawEnv.SESSION_SECRET || '').trim();
@@ -222,7 +218,6 @@ export function loadBackendEnv(rawEnv: Record<string, string | undefined> = proc
     FIREBASE_CLIENT_EMAIL,
     FIREBASE_PRIVATE_KEY,
     FIREBASE_STORAGE_BUCKET,
-    GOOGLE_MAPS_API_KEY,
     JWT_SECRET,
     SESSION_SECRET,
     APP_ENCRYPTION_KEY,

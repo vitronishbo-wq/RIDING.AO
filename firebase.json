@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "riding",
+    "site": "riding1",
     "public": "dist",
     "ignore": [
       "firebase.json",
